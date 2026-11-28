@@ -96,7 +96,11 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '.{0,500}.{0,500}x',
     '.{0,99}.{0,99}.{0,99}x',
     '\\d{1,999}\\d{1,999}x',
-    '.{17,}?.*x'
+    '.{17,}?.*x',
+    // Chains of small bounded repeats multiply their choices
+    '.{0,16}.{0,16}.{0,16}x',
+    '.{0,16}.{0,16}.{0,16}.{0,16}x',
+    '.{1,16}.{1,16}.{1,16}.{1,16}.{1,16}.{1,16}x'
   ])('rejects %s', (pattern) => {
     const result = schemas.validatePattern(pattern, 'pattern');
     expect(result.valid).toBe(false);
@@ -120,7 +124,10 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '^.*$',
     'a+b+',
     '\\d{1,4}-\\d{1,4}',
-    '.*\\d{2,3}x'
+    '.*\\d{2,3}x',
+    '\\d{2,3}\\d{2,3}',
+    '\\d{4}-\\d{2}-\\d{2}T\\d{20}',
+    'x{100}.*'
   ])('accepts %s', (pattern) => {
     expect(schemas.validatePattern(pattern, 'pattern').valid).toBe(true);
   });

@@ -3,8 +3,11 @@
  * Defines validation rules and sanitization for all API endpoints
  */
 
-/** The largest `{n,m}` upper bound the regex guard treats as bounded. */
+/** The widest repeat (max - min + 1 choices) the regex guard treats as bounded. */
 const MAX_SAFE_REPEAT = 16;
+
+/** The most combined choices a run of adjacent bounded repeats may offer. */
+const MAX_REPEAT_CHOICES = 256;
 
 export class ValidationSchemas {
   constructor() {
@@ -290,7 +293,9 @@ export class ValidationSchemas {
    * - A backreference (`\\1`, `\\k<n>`).
    * - Two adjacent atoms where the first repeats without bound and the second
    *   is optional or also unbounded (`.*.*x`, `\\d+\\d+`): polynomial. A group
-   *   counts by its first and last parts, so `(.*)(.*)x` is caught. Two
+   *   counts by its first and last parts, so `(.*)(.*)x` is caught. A range
+   *   wider than MAX_SAFE_REPEAT counts as unbounded, and a run of adjacent
+   *   bounded repeats may offer at most MAX_REPEAT_CHOICES combinations. Two
    *   distinct literal characters (`a+b+`) are allowed; classes are not compared.
    *
    * A heuristic over the source text, run after the pattern has compiled. It
@@ -323,16 +328,19 @@ export class ValidationSchemas {
       const char = source[i];
       let quantifier = null;
       if (char === '*' || char === '+' || char === '?') {
-        quantifier = { repeats: char !== '?', unbounded: char !== '?', optional: char !== '+' };
+        const spread = char === '?' ? 2 : Infinity;
+        quantifier = { repeats: char !== '?', spread, optional: char !== '+' };
         i++;
       } else if (char === '{') {
         const match = /^\{(\d+)(,(\d*))?\}/.exec(source.slice(i));
         if (!match) return null;
         const min = Number(match[1]);
         const max = match[2] === undefined ? min : match[3] === '' ? Infinity : Number(match[3]);
-        // Above a few repeats a bound stops helping: on a 500-character
-        // field `.{0,500}` backtracks like `.*`
-        quantifier = { repeats: max > 1, unbounded: max > MAX_SAFE_REPEAT, optional: min === 0 };
+        // `spread` counts the lengths the engine can try. Above a few a bound
+        // stops helping: on a 500-character field `.{0,500}` backtracks like
+        // `.*`. An exact count (`x{100}`) leaves no choice.
+        const spread = max === Infinity ? Infinity : max - min + 1;
+        quantifier = { repeats: max > 1, spread, optional: min === 0 };
         i += match[0].length;
       }
       if (quantifier && source[i] === '?') i++;
@@ -348,12 +356,16 @@ export class ValidationSchemas {
       const quantifier = readQuantifier();
       if (quantifier) current.risky = true;
       const char = group || literal === null ? null : literal.toLowerCase();
+      const spread = quantifier ? quantifier.spread : 1;
+      const wide = spread > MAX_SAFE_REPEAT;
+      const finite = wide ? 1 : spread;
       const nullable = zeroWidth || Boolean(quantifier?.optional || group?.nullable);
-      const startsLoose = Boolean(quantifier?.unbounded || quantifier?.optional || group?.leads);
-      const unbounded = Boolean(quantifier?.unbounded || group?.ends);
-      const prev = current.prev ?? { unbounded: false, literals: new Set() };
-      const distinctLiteral = char !== null && prev.literals !== null && !prev.literals.has(char);
-      if (prev.unbounded && startsLoose && !distinctLiteral) {
+      const startsLoose = Boolean(wide || quantifier?.optional || group?.leads);
+      const unbounded = Boolean(wide || group?.ends);
+      const prev = current.prev ?? { unbounded: false, literals: new Set(), choices: 1 };
+      const overlaps = !(char !== null && prev.literals !== null && !prev.literals.has(char));
+      if (overlaps && prev.unbounded && startsLoose) return 'has adjacent repeated parts';
+      if (overlaps && finite > 1 && prev.choices * finite > MAX_REPEAT_CHOICES) {
         return 'has adjacent repeated parts';
       }
       if (current.atStart) {
@@ -361,16 +373,26 @@ export class ValidationSchemas {
         if (!nullable) current.atStart = false;
       }
       if (!nullable) current.branchNullable = false;
-      const ownLiterals = char === null ? null : new Set([char]);
-      if (!nullable) {
-        current.prev = { unbounded, literals: unbounded ? ownLiterals : new Set() };
+
+      const own = char === null ? null : new Set([char]);
+      const union = prev.literals && own ? new Set([...prev.literals, ...own]) : null;
+      const carried = prev.unbounded || prev.choices > 1;
+      if (!nullable && !unbounded && spread === 1) {
+        // A part that must consume and offers no choice ends the run
+        current.prev = { unbounded: false, literals: new Set(), choices: 1 };
+      } else if (!nullable) {
+        current.prev = {
+          unbounded,
+          literals: overlaps && carried ? union : own,
+          choices: (overlaps ? prev.choices : 1) * finite
+        };
       } else if (unbounded) {
-        const literals =
-          prev.literals && ownLiterals ? new Set([...prev.literals, ...ownLiterals]) : null;
-        current.prev = { unbounded: true, literals: prev.unbounded ? literals : ownLiterals };
-      } else {
-        current.prev = prev;
+        current.prev = { unbounded: true, literals: carried ? union : own, choices: prev.choices };
+      } else if (overlaps && finite > 1) {
+        current.prev = { ...prev, literals: union, choices: prev.choices * finite };
       }
+      // A nullable part that offers no choice, or matches other text, leaves
+      // the run in front of it as it was
       return quantifier;
     };
 
