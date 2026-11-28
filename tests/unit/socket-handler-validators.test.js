@@ -8,6 +8,7 @@
  */
 
 import { SocketMessageHandler } from '../../scripts/socket-handler.js';
+import { ValidationSchemas } from '../../scripts/validation/schemas.js';
 
 const API_KEY = 'test-api-key';
 
@@ -247,5 +248,37 @@ describe('SocketMessageHandler input validators (#47)', () => {
       expect(response.error).toBe('Validation Error');
       expect(response.message).toBe(`Unknown operation: ${type}`);
     });
+  });
+});
+
+describe('ValidationSchemas.validateNumber is strict (#50)', () => {
+  const schemas = new ValidationSchemas();
+
+  test.each(['20abc', '1e9', '5.9', ' 20', '', '0x10', 5.9, Number.NaN])('rejects %p', (value) => {
+    expect(schemas.validateNumber(value, 'n', 0, 1e9).valid).toBe(false);
+  });
+
+  test.each([
+    ['20', 20],
+    ['-3', -3],
+    [7, 7]
+  ])('accepts %p as %p', (value, expected) => {
+    expect(schemas.validateNumber(value, 'n', -10, 1e9)).toEqual({ valid: true, value: expected });
+  });
+
+  test('a partly numeric limit is a Validation Error through the handler', async () => {
+    global.game = {
+      user: { id: 'gm123', name: 'GM', role: 4, isGM: true },
+      actors: new Map(),
+      items: new Map(),
+      settings: { get: jest.fn().mockReturnValue(false) }
+    };
+    const handler = new SocketMessageHandler();
+    handler.setApiKey(API_KEY);
+
+    const response = await handler.handleMessage(
+      bridgeRequest('items.search', { query: { limit: '20abc' } })
+    );
+    expect(response.error).toBe('Validation Error');
   });
 });
