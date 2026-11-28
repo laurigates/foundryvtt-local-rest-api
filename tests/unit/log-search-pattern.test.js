@@ -10,6 +10,7 @@
 
 import { SocketMessageHandler } from '../../scripts/socket-handler.js';
 import { ValidationSchemas } from '../../scripts/validation/schemas.js';
+import { SearchTimeoutError } from '../../scripts/routes/log-search.js';
 
 const schemas = new ValidationSchemas();
 
@@ -170,5 +171,31 @@ describe('diagnostics.search through SocketMessageHandler', () => {
 
     expect(response.error).toBe('Validation Error');
     expect(searchLogs).not.toHaveBeenCalled();
+  });
+});
+
+describe('a search that runs out of time, through SocketMessageHandler', () => {
+  test('answers a Validation Error, not an Internal Server Error', async () => {
+    global.game = {
+      user: { id: 'gm123', name: 'GM', role: 4, isGM: true },
+      actors: new Map(),
+      items: new Map(),
+      settings: { get: jest.fn().mockReturnValue(false) }
+    };
+    const handler = new SocketMessageHandler();
+    handler.setApiKey('k');
+    handler.handlers.diagnostics.runSearch = () => Promise.reject(new SearchTimeoutError(2000));
+
+    const response = await handler.handleMessage({
+      type: 'diagnostics.search',
+      requestId: 'r1',
+      auth: { apiKey: 'k' },
+      params: { query: { pattern: 'x' }, params: {} },
+      body: null
+    });
+
+    expect(response.success).toBe(false);
+    expect(response.error).toBe('Validation Error');
+    expect(response.message).toContain('2000 ms');
   });
 });
