@@ -268,12 +268,18 @@ All endpoints return errors in a consistent format:
 
 ### FoundryVTT MCP Server
 
-Update your MCP server's `.env` file:
+foundryvtt-mcp uses this bridge in **dual mode**: Socket.IO to Foundry stays
+primary, and the bridge adds what only a browser client computes. Set the
+bridge URL and key alongside the Socket.IO credentials:
 ```env
-FOUNDRY_URL=http://localhost:3030
+FOUNDRY_URL=http://localhost:30000          # Foundry itself, not the bridge
+FOUNDRY_USERNAME=...                        # Socket.IO world user
+FOUNDRY_PASSWORD=...
+FOUNDRY_REST_URL=http://localhost:3030      # this bridge
 FOUNDRY_API_KEY=your_local_api_key_here
-USE_REST_MODULE=false  # Use local bridge server instead
 ```
+A key without `FOUNDRY_REST_URL` and credentials selects the MCP's deprecated
+REST-only mode; `USE_REST_MODULE` is not read by the MCP.
 
 ### Custom JavaScript
 

@@ -964,6 +964,10 @@ const foundryMCP = new FoundryMCPServer({
 ```
 
 #### Configuration Migration
+
+> Historical (2025). The MCP no longer reads `USE_REST_MODULE`; for the
+> current configuration (dual mode) see [usage.md](usage.md#foundryvtt-mcp-server).
+
 ```bash
 # Update environment variables
 # From:
