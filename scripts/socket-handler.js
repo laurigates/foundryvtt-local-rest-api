@@ -231,44 +231,60 @@ export class SocketMessageHandler {
    * the request query so the route reads them from `req.query`.
    */
   async validateInput(type, params, body) {
-    const [category, action] = type.split('.');
-
-    switch (category) {
-      case 'actors':
-        if (action === 'search') {
-          return this.asQuery(this.validationSchemas.validateActorSearch(params.query || params));
-        } else if (action === 'get') {
-          const idValidation = this.validationSchemas.validateId(params.params?.id ?? params.id);
-          return {
-            valid: idValidation.valid,
-            errors: idValidation.valid ? [] : [idValidation.error],
-            data: idValidation.valid ? { id: idValidation.value } : {}
-          };
-        }
-        break;
-
-      case 'dice':
-        if (action === 'roll') {
-          return this.validationSchemas.validateDiceRoll(body);
-        }
-        break;
-
-      case 'compendium':
-        if (action === 'search') {
-          return this.asQuery(this.validationSchemas.validateCompendiumSearch(params.query || {}));
-        }
-        break;
-
-      case 'items':
-      case 'scenes':
-        // Similar validation patterns
-        return { valid: true, errors: [], data: params };
-
-      default:
-        return { valid: true, errors: [], data: params };
+    const validators = this.validators;
+    // Own properties only: `constructor` or `toString` is not an operation.
+    const validate = Object.hasOwn(validators, type) ? validators[type] : null;
+    if (!validate) {
+      return { valid: false, errors: [`Unknown operation: ${type}`], data: {} };
     }
+    return validate(params, body);
+  }
 
-    return { valid: true, errors: [], data: params };
+  /**
+   * The input validator of every named operation (ADR-0006 Decision 1). A type
+   * missing from this table is not an operation and fails validation.
+   */
+  get validators() {
+    const schemas = this.validationSchemas;
+    const query = (params) => params.query || {};
+    return {
+      'actors.search': (params) =>
+        this.asQuery(schemas.validateActorSearch(params.query || params)),
+      'actors.get': (params) => this.asId(params),
+      'items.search': (params) => this.asQuery(schemas.validateItemSearch(query(params))),
+      'items.get': (params) => this.asId(params),
+      'scenes.search': (params) => this.asQuery(schemas.validateSceneSearch(query(params))),
+      'scenes.get': (params) => this.asId(params),
+      'scenes.current': () => this.noInput(),
+      'world.info': () => this.noInput(),
+      'dice.roll': (_params, body) => schemas.validateDiceRoll(body),
+      'compendium.search': (params) =>
+        this.asQuery(schemas.validateCompendiumSearch(query(params))),
+      'diagnostics.logs': (params) => this.asQuery(schemas.validateLogQuery(query(params))),
+      'diagnostics.search': (params) => this.asQuery(schemas.validateLogSearch(query(params))),
+      'diagnostics.health': () => this.noInput(),
+      'diagnostics.errors': (params) => this.asQuery(schemas.validateErrorDiagnosis(query(params)))
+    };
+  }
+
+  /**
+   * Validate a document id from the route params (bridge) or `params.id`
+   * (direct caller).
+   */
+  asId(params) {
+    const idValidation = this.validationSchemas.validateId(params.params?.id ?? params.id);
+    return {
+      valid: idValidation.valid,
+      errors: idValidation.valid ? [] : [idValidation.error],
+      data: idValidation.valid ? { id: idValidation.value } : {}
+    };
+  }
+
+  /**
+   * An operation without input: nothing the caller sent reaches the route.
+   */
+  noInput() {
+    return { valid: true, errors: [], data: { query: {}, params: {} } };
   }
 
   /**

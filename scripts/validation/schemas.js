@@ -12,7 +12,9 @@ export class ValidationSchemas {
       MAX_DICE_FORMULA_LENGTH: 50,
       MAX_REASON_LENGTH: 200,
       MAX_ID_LENGTH: 50,
-      MAX_TYPE_LENGTH: 50
+      MAX_TYPE_LENGTH: 50,
+      MAX_LOG_LINES: 1000, // DiagnosticsAPI.maxLogBuffer
+      MAX_TIMEFRAME_SECONDS: 30 * 24 * 60 * 60
     };
 
     // Valid entity types
@@ -30,7 +32,10 @@ export class ValidationSchemas {
         'backpack'
       ],
       scenes: ['scene'],
-      dice: ['roll', 'damage', 'check', 'save']
+      dice: ['roll', 'damage', 'check', 'save'],
+      // DiagnosticsAPI.captureLogEntry levels and determineLogSource values
+      logLevels: ['log', 'info', 'warn', 'error'],
+      logSources: ['foundry', 'module', 'system', 'api', 'unknown']
     };
 
     // Dangerous patterns to block
@@ -112,6 +117,162 @@ export class ValidationSchemas {
       errors,
       data: sanitized
     };
+  }
+
+  /**
+   * Validate the optional fields of a query against per-field rules and
+   * return only the fields that were given. Each rule is a function from the
+   * raw value to a `{valid, value, error}` result. HTTP sends an empty
+   * parameter (`?type=`) as '', which counts as absent.
+   */
+  validateFields(params, rules) {
+    const errors = [];
+    const sanitized = {};
+    for (const [field, rule] of Object.entries(rules)) {
+      const value = params[field];
+      if (value === undefined || value === null || value === '') continue;
+      const validation = rule(value, field);
+      if (!validation.valid) {
+        errors.push(validation.error);
+      } else {
+        sanitized[field] = validation.value;
+      }
+    }
+    return { valid: errors.length === 0, errors, data: sanitized };
+  }
+
+  /**
+   * Validate a short identifier-like value (a document type, a rarity key).
+   * System-defined, so not checked against a fixed list.
+   */
+  validateToken(value, fieldName) {
+    if (typeof value !== 'string') {
+      return { valid: false, error: `${fieldName} must be a string` };
+    }
+    if (value.length > this.LIMITS.MAX_TYPE_LENGTH) {
+      return {
+        valid: false,
+        error: `${fieldName} too long (max ${this.LIMITS.MAX_TYPE_LENGTH} characters)`
+      };
+    }
+    if (!/^[a-zA-Z0-9_-]+$/.test(value)) {
+      return { valid: false, error: `Invalid ${fieldName} format` };
+    }
+    return { valid: true, value };
+  }
+
+  /**
+   * Validate a strict boolean flag: unlike validateBoolean, a value that is
+   * not a recognised boolean spelling is an error rather than `false`.
+   */
+  validateFlag(value, fieldName) {
+    const validation = this.validateBoolean(value, fieldName);
+    if (validation.valid && typeof value === 'number' && value !== 0 && value !== 1) {
+      return { valid: false, error: `${fieldName} must be a boolean` };
+    }
+    return validation;
+  }
+
+  /**
+   * Validate an ISO 8601 timestamp, keeping the caller's string.
+   */
+  validateTimestamp(value, fieldName) {
+    if (typeof value !== 'string' || value.length > this.LIMITS.MAX_ID_LENGTH) {
+      return { valid: false, error: `${fieldName} must be an ISO 8601 timestamp` };
+    }
+    if (!/^\d{4}-\d{2}-\d{2}/.test(value) || Number.isNaN(Date.parse(value))) {
+      return { valid: false, error: `${fieldName} must be an ISO 8601 timestamp` };
+    }
+    return { valid: true, value };
+  }
+
+  /**
+   * Validate item search parameters (GET /api/items).
+   */
+  validateItemSearch(params) {
+    return this.validateFields(params, {
+      query: (v, f) => this.validateString(v, f, this.LIMITS.MAX_QUERY_LENGTH),
+      type: (v, f) => this.validateToken(v, f),
+      rarity: (v, f) => this.validateToken(v, f),
+      limit: (v, f) => this.validateNumber(v, f, 1, this.LIMITS.MAX_RESULTS)
+    });
+  }
+
+  /**
+   * Validate scene search parameters (GET /api/scenes).
+   */
+  validateSceneSearch(params) {
+    return this.validateFields(params, {
+      query: (v, f) => this.validateString(v, f, this.LIMITS.MAX_QUERY_LENGTH),
+      limit: (v, f) => this.validateNumber(v, f, 1, this.LIMITS.MAX_RESULTS)
+    });
+  }
+
+  /**
+   * Validate recent-log parameters (GET /api/diagnostics/logs).
+   * `lines` is capped at the size of DiagnosticsAPI's log buffer.
+   */
+  validateLogQuery(params) {
+    return this.validateFields(params, {
+      lines: (v, f) => this.validateNumber(v, f, 1, this.LIMITS.MAX_LOG_LINES),
+      level: (v, f) => this.validateEnum(v, f, this.VALID_TYPES.logLevels),
+      since: (v, f) => this.validateTimestamp(v, f),
+      source: (v, f) => this.validateEnum(v, f, this.VALID_TYPES.logSources),
+      includeStack: (v, f) => this.validateFlag(v, f)
+    });
+  }
+
+  /**
+   * Validate log search parameters (GET /api/diagnostics/search).
+   *
+   * `pattern` is a regular expression by design, so the injection patterns
+   * used for search text do not apply; it is length-capped and must compile,
+   * which turns a malformed pattern into a validation error rather than a
+   * route failure.
+   */
+  validateLogSearch(params) {
+    const result = this.validateFields(params, {
+      pattern: (v, f) => this.validatePattern(v, f),
+      timeframe: (v, f) => this.validateNumber(v, f, 1, this.LIMITS.MAX_TIMEFRAME_SECONDS),
+      level: (v, f) => this.validateEnum(v, f, this.VALID_TYPES.logLevels),
+      caseSensitive: (v, f) => this.validateFlag(v, f)
+    });
+    const pattern = params.pattern;
+    if (pattern === undefined || pattern === null || pattern === '') {
+      result.errors.unshift('pattern is required');
+      result.valid = false;
+    }
+    return result;
+  }
+
+  /**
+   * Validate error-diagnosis parameters (GET /api/diagnostics/errors).
+   */
+  validateErrorDiagnosis(params) {
+    return this.validateFields(params, {
+      timeframe: (v, f) => this.validateNumber(v, f, 1, this.LIMITS.MAX_TIMEFRAME_SECONDS)
+    });
+  }
+
+  /**
+   * Validate a caller-supplied regular expression source.
+   */
+  validatePattern(value, fieldName) {
+    if (typeof value !== 'string') {
+      return { valid: false, error: `${fieldName} must be a string` };
+    }
+    if (value.length > this.LIMITS.MAX_QUERY_LENGTH) {
+      return {
+        valid: false,
+        error: `${fieldName} too long (max ${this.LIMITS.MAX_QUERY_LENGTH} characters)`
+      };
+    }
+    try {
+      new RegExp(value);
+    } catch {
+      return { valid: false, error: `${fieldName} is not a valid regular expression` };
+    }
+    return { valid: true, value };
   }
 
   /**
