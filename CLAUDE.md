@@ -38,7 +38,7 @@ foundryvtt-local-rest-api/
 │   ├── build.js             # Template processing & build logic
 │   ├── socket-handler.js    # Socket.io message handler
 │   └── routes/              # API endpoint handlers (for socket messages)
-│       ├── actors.js        # Actor CRUD operations
+│       ├── actors.js        # Actor search & detail (read-only)
 │       ├── items.js         # Item search & retrieval
 │       ├── dice.js          # Dice rolling API
 │       ├── scenes.js        # Scene data access
@@ -79,6 +79,41 @@ foundryvtt-local-rest-api/
 - Port 3030 (configurable) for external API access
 
 **Why Two Components?** FoundryVTT modules run in browser JavaScript environment, which cannot create HTTP servers directly due to security limitations. The bridge server provides the HTTP interface while the module provides secure access to game data.
+
+## Architecture boundaries (read before changing the API)
+
+These are decisions, not gaps. Each links to the ADR that owns it; read the
+ADR before proposing a change, and propose the change as a new ADR first.
+
+- **Two components, by necessity.** Module code runs in a GM's browser and
+  cannot serve HTTP; the Node bridge serves HTTP and relays over the
+  module's socket event. A GM browser must be connected for anything to
+  answer. [ADR-0001](docs/adrs/0001-module-plus-node-bridge.md),
+  [ADR-0004](docs/adrs/0004-one-socket-event-one-answering-gm.md).
+- **Named operations only, no script execution.** Every request is one
+  registered `<category>.<action>` with its own validator and handler. No
+  route evaluates caller-supplied JavaScript or macro source, and none will.
+  [ADR-0006](docs/adrs/0006-named-operations-only.md).
+- **Read-only apart from dice.** Document writes belong to foundryvtt-mcp's
+  Socket.IO `modifyDocument` path
+  ([foundryvtt-mcp ADR-0011](https://github.com/laurigates/foundryvtt-mcp/blob/main/docs/adrs/0011-dual-mode-transport.md)).
+- **The response contract is public API.** `{success, data}` and its field
+  names; a change is a major release.
+  [ADR-0003](docs/adrs/0003-response-contract.md).
+- **`compatibility.verified` names a build the module has run on**, never one
+  it was only read against; `minimum`/`maximum` are Foundry generations.
+  [ADR-0002](docs/adrs/0002-v14-port-and-verified-compatibility.md).
+- **One world-scope API key**, validated by the module.
+  [ADR-0005](docs/adrs/0005-shared-world-api-key.md).
+- **This is the canonical companion module for foundryvtt-mcp.** The MCP's
+  *REST-only mode* is deprecated; this bridge is not. In the MCP's dual mode
+  it supplies prepared values, Foundry's dice engine, compendium search and
+  logs alongside Socket.IO. Third-party relays are not a substitute.
+- **Node.js only.** The module is browser JavaScript and the bridge is Node;
+  do not add another runtime (Python, a native helper) as a dependency.
+- **Small pull requests.** One concern per PR: a bug fix, one new named
+  operation, or one refactor. Cross-cutting or architectural changes start as
+  an issue or an ADR draft before code.
 
 ## Development Workflow
 
@@ -193,12 +228,18 @@ zip -r foundryvtt-local-rest-api.zip . -x "*.git*" "node_modules/*" "bridge-serv
 ## Integration Examples
 
 ### FoundryVTT MCP Server Integration
-Update your MCP server's `.env` to use the bridge server:
+foundryvtt-mcp uses the bridge in **dual mode**: Socket.IO to Foundry stays
+primary (world data, writes), and the bridge adds what only a browser client
+computes. Set the bridge URL and key *alongside* the Socket.IO credentials:
 ```env
-FOUNDRY_URL=http://localhost:3030
+FOUNDRY_URL=http://localhost:30000          # Foundry itself, not the bridge
+FOUNDRY_USERNAME=...                        # Socket.IO world user
+FOUNDRY_PASSWORD=...
+FOUNDRY_REST_URL=http://localhost:3030      # this bridge
 FOUNDRY_API_KEY=your_local_api_key_here
-USE_REST_MODULE=false  # Use local bridge server instead of third-party module
 ```
+A key without `FOUNDRY_REST_URL` and credentials selects the MCP's deprecated
+REST-only mode. `USE_REST_MODULE` is not read by the MCP.
 
 ### JavaScript/Node.js
 ```javascript
@@ -323,7 +364,7 @@ LOG_LEVEL=debug npm start  # Enable verbose logging
 
 ### Potential Enhancements
 - WebSocket support for real-time updates
-- Additional endpoints (macros, journals, chat)
+- Additional read endpoints (journals, chat), each as a named operation (ADR-0006)
 - Rate limiting and request throttling
 - OpenAPI/Swagger documentation generation
 - Multi-language localization expansion
