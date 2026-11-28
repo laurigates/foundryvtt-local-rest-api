@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.3.0](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.2.0...v2.3.0) (2026-11-28)
+
+
+### Features
+
+* **diagnostics:** stop a log search that runs past 2 seconds ([8d29b38](https://github.com/laurigates/foundryvtt-local-rest-api/commit/8d29b38e7077ddf7b85ea3fc6bcbf2d27c0c0ac3)), closes [#53](https://github.com/laurigates/foundryvtt-local-rest-api/issues/53)
+
+
+### Bug Fixes
+
+* **bridge:** answer the module's Validation Error with 400 on every route ([3ff40dc](https://github.com/laurigates/foundryvtt-local-rest-api/commit/3ff40dc618c604638534ebef472091d83e089dff)), closes [#53](https://github.com/laurigates/foundryvtt-local-rest-api/issues/53)
+* **diagnostics:** classes and bounded repeats do not separate unbounded runs ([2a56351](https://github.com/laurigates/foundryvtt-local-rest-api/commit/2a563517f26e2a2d4b0df2ad070d2f993521b131)), closes [#53](https://github.com/laurigates/foundryvtt-local-rest-api/issues/53)
+* **diagnostics:** fall back in-thread when a CSP refuses the search Worker ([79a00f5](https://github.com/laurigates/foundryvtt-local-rest-api/commit/79a00f5aac434a61aa518a9586af9b0b0eacc9a8)), closes [#53](https://github.com/laurigates/foundryvtt-local-rest-api/issues/53)
+* **diagnostics:** skip the search Worker after a page has refused one ([d2c7413](https://github.com/laurigates/foundryvtt-local-rest-api/commit/d2c7413c1be042b7ebfc71ad9054fff0dbff95cb)), closes [#53](https://github.com/laurigates/foundryvtt-local-rest-api/issues/53)
+* **diagnostics:** write the log-search Worker program as literal text ([4c833d4](https://github.com/laurigates/foundryvtt-local-rest-api/commit/4c833d4ddf77875cb890fa413f776f1fa35ef3ca)), closes [#53](https://github.com/laurigates/foundryvtt-local-rest-api/issues/53)
+
+
+### Documentation
+
+* **adr:** ADR-0007, log search runs in a Worker with a time limit ([d901354](https://github.com/laurigates/foundryvtt-local-rest-api/commit/d901354afdb76b0663383542f3c47982d91d849a)), closes [#53](https://github.com/laurigates/foundryvtt-local-rest-api/issues/53)
+* **adr:** permission checks run as the answering GM; the key is the gate ([b04a22a](https://github.com/laurigates/foundryvtt-local-rest-api/commit/b04a22afe05964898ef490619c7ac3e5841bfa32)), closes [#53](https://github.com/laurigates/foundryvtt-local-rest-api/issues/53)
+
 ## [2.2.0](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.1.3...v2.2.0) (2026-11-28)
 
 
