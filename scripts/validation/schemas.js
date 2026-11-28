@@ -297,8 +297,20 @@ export class ValidationSchemas {
    */
   backtrackingRisk(source) {
     // A frame per open group. `leads`: some branch can begin with an optional
-    // or unbounded part; `ends`: some branch can end with an unbounded part.
-    const frame = () => ({ risky: false, prev: null, atStart: true, leads: false, ends: false });
+    // or unbounded part; `ends`: some branch can end with an unbounded part;
+    // `nullable`: some branch can match nothing. `prev` describes the
+    // unbounded run that the next part would follow: whether there is one,
+    // and the literal characters it repeats (null when it repeats a class).
+    const frame = (lookaround = false) => ({
+      risky: false,
+      prev: null,
+      atStart: true,
+      leads: false,
+      ends: false,
+      nullable: false,
+      branchNullable: true,
+      lookaround
+    });
     const frames = [frame()];
     const top = () => frames[frames.length - 1];
     let i = 0;
@@ -323,26 +335,37 @@ export class ValidationSchemas {
     };
 
     // Record one atom (or a closed group) and its quantifier; report an
-    // unbounded part followed by a part that can start loose.
-    const atom = (literal, group = null) => {
+    // unbounded part followed by a part that can start loose. A part that can
+    // match nothing (`x?`, `\\b`, a lookaround, `(a|)`) does not separate the
+    // parts on either side of it.
+    const atom = (literal, group = null, zeroWidth = false) => {
       const current = top();
       const quantifier = readQuantifier();
       if (quantifier) current.risky = true;
+      const char = group || literal === null ? null : literal.toLowerCase();
+      const nullable = zeroWidth || Boolean(quantifier?.optional || group?.nullable);
       const startsLoose = Boolean(quantifier?.unbounded || quantifier?.optional || group?.leads);
-      const prev = current.prev;
-      const distinctLiterals =
-        !group && prev?.literal && literal && prev.literal.toLowerCase() !== literal.toLowerCase();
-      if (prev?.unbounded && startsLoose && !distinctLiterals) {
+      const unbounded = Boolean(quantifier?.unbounded || group?.ends);
+      const prev = current.prev ?? { unbounded: false, literals: new Set() };
+      const distinctLiteral = char !== null && prev.literals !== null && !prev.literals.has(char);
+      if (prev.unbounded && startsLoose && !distinctLiteral) {
         return 'has adjacent repeated parts';
       }
       if (current.atStart) {
         current.leads = current.leads || startsLoose;
-        current.atStart = false;
+        if (!nullable) current.atStart = false;
       }
-      current.prev = {
-        literal: group ? null : literal,
-        unbounded: Boolean(quantifier?.unbounded || group?.ends)
-      };
+      if (!nullable) current.branchNullable = false;
+      const ownLiterals = char === null ? null : new Set([char]);
+      if (!nullable) {
+        current.prev = { unbounded, literals: unbounded ? ownLiterals : new Set() };
+      } else if (unbounded) {
+        const literals =
+          prev.literals && ownLiterals ? new Set([...prev.literals, ...ownLiterals]) : null;
+        current.prev = { unbounded: true, literals: prev.unbounded ? literals : ownLiterals };
+      } else {
+        current.prev = prev;
+      }
       return quantifier;
     };
 
@@ -352,7 +375,11 @@ export class ValidationSchemas {
         const next = source[i + 1];
         if (/[1-9]/.test(next) || next === 'k') return 'has a nested quantifier or backreference';
         i += 2;
-        const risk = atom(/[A-Za-z0-9]/.test(next) ? null : next);
+        const risk = atom(
+          /[A-Za-z0-9]/.test(next) ? null : next,
+          null,
+          next === 'b' || next === 'B'
+        );
         if (typeof risk === 'string') return risk;
       } else if (char === '[') {
         i++;
@@ -364,14 +391,19 @@ export class ValidationSchemas {
         i++;
         const prefix = /^\?(?::|=|!|<=|<!|<[^>]*>)/.exec(source.slice(i));
         if (prefix) i += prefix[0].length;
-        frames.push(frame());
+        frames.push(frame(Boolean(prefix) && /^\?(=|!|<=|<!)/.test(prefix[0])));
       } else if (char === ')') {
         i++;
         const closed = frames.length > 1 ? frames.pop() : frame();
         closed.ends = closed.ends || Boolean(closed.prev?.unbounded);
+        closed.nullable = closed.nullable || closed.branchNullable;
         const parent = top();
         const start = i;
-        const quantifier = atom(null, closed);
+        // A lookaround matches no text: it is nullable and has no edges
+        const edges = closed.lookaround
+          ? { leads: false, ends: false, nullable: true }
+          : { leads: closed.leads, ends: closed.ends, nullable: closed.nullable };
+        const quantifier = atom(null, edges);
         if (typeof quantifier === 'string') return quantifier;
         if (quantifier?.repeats && closed.risky) return 'has a nested quantifier or backreference';
         if (closed.risky || i > start) parent.risky = true;
@@ -379,8 +411,10 @@ export class ValidationSchemas {
         const current = top();
         current.risky = true;
         current.ends = current.ends || Boolean(current.prev?.unbounded);
+        current.nullable = current.nullable || current.branchNullable;
         current.prev = null;
         current.atStart = true;
+        current.branchNullable = true;
         i++;
       } else if (char === '^' || char === '$') {
         top().prev = null;
