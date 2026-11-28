@@ -3,6 +3,9 @@
  * Defines validation rules and sanitization for all API endpoints
  */
 
+/** The largest `{n,m}` upper bound the regex guard treats as bounded. */
+const MAX_SAFE_REPEAT = 16;
+
 export class ValidationSchemas {
   constructor() {
     // Maximum limits to prevent abuse
@@ -327,7 +330,9 @@ export class ValidationSchemas {
         if (!match) return null;
         const min = Number(match[1]);
         const max = match[2] === undefined ? min : match[3] === '' ? Infinity : Number(match[3]);
-        quantifier = { repeats: max > 1, unbounded: max === Infinity, optional: min === 0 };
+        // Above a few repeats a bound stops helping: on a 500-character
+        // field `.{0,500}` backtracks like `.*`
+        quantifier = { repeats: max > 1, unbounded: max > MAX_SAFE_REPEAT, optional: min === 0 };
         i += match[0].length;
       }
       if (quantifier && source[i] === '?') i++;
