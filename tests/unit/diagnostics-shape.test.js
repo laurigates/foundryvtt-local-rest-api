@@ -9,6 +9,7 @@
  */
 
 import { DiagnosticsAPI } from '../../scripts/routes/diagnostics.js';
+import { SearchTimeoutError } from '../../scripts/routes/log-search.js';
 
 function call(api, method, query = {}) {
   let body;
@@ -23,7 +24,9 @@ function call(api, method, query = {}) {
       return res;
     }
   };
-  api[method]({ query }, res);
+  const result = api[method]({ query }, res);
+  // searchLogs is async; the others answer synchronously
+  if (result && typeof result.then === 'function') return result.then(() => ({ body, status }));
   return { body, status };
 }
 
@@ -78,13 +81,13 @@ describe('DiagnosticsAPI response shapes', () => {
     expect(body.data.logs[1]).not.toHaveProperty('stack');
   });
 
-  test('search finds every matching entry, not every other one', () => {
+  test('search finds every matching entry, not every other one', async () => {
     api.logBuffer = [
       entry('log', 'match one'),
       entry('log', 'match two'),
       entry('log', 'match three')
     ];
-    const { body } = call(api, 'searchLogs', { pattern: 'match' });
+    const { body } = await call(api, 'searchLogs', { pattern: 'match' });
 
     expect(body.success).toBe(true);
     expect(body.data.matches).toBe(3);
@@ -92,7 +95,7 @@ describe('DiagnosticsAPI response shapes', () => {
     expect(body.data.searchTimeframe).toBe('all');
   });
 
-  test('search scans the first 500 characters of message and stack', () => {
+  test('search scans the first 500 characters of message and stack', async () => {
     const pad = 'x'.repeat(500);
     api.logBuffer = [
       entry('log', `marker ${pad}`),
@@ -100,14 +103,44 @@ describe('DiagnosticsAPI response shapes', () => {
       entry('error', 'boom', `marker ${pad}`),
       entry('error', 'boom', `${pad} marker`)
     ];
-    const { body } = call(api, 'searchLogs', { pattern: 'marker' });
+    const { body } = await call(api, 'searchLogs', { pattern: 'marker' });
 
     expect(body.data.matches).toBe(2);
   });
 
-  test('caseSensitive=false given as a string searches case-insensitively', () => {
+  test('a search that runs out of time answers a Validation Error', async () => {
+    api.logBuffer = [entry('log', 'anything')];
+    api.runSearch = () => Promise.reject(new SearchTimeoutError(2000));
+    const { body, status } = await call(api, 'searchLogs', { pattern: 'x' });
+
+    expect(status).toBe(400);
+    expect(body).toEqual({
+      success: false,
+      error: 'Validation Error',
+      message: expect.stringContaining('2000 ms')
+    });
+  });
+
+  test('search passes each field cut to the scan limit to the searcher', async () => {
+    api.logBuffer = [entry('error', 'm'.repeat(600), 's'.repeat(600)), entry('log', 'short')];
+    let seen;
+    api.runSearch = (job) => {
+      seen = job;
+      return Promise.resolve([1]);
+    };
+    const { body } = await call(api, 'searchLogs', { pattern: 'short', caseSensitive: 'true' });
+
+    expect(seen.source).toBe('short');
+    expect(seen.flags).toBe('');
+    expect(seen.fields[0][0]).toHaveLength(500);
+    expect(seen.fields[0][1]).toHaveLength(500);
+    expect(seen.fields[1]).toEqual(['short', null]);
+    expect(body.data.logs.map((log) => log.message)).toEqual(['short']);
+  });
+
+  test('caseSensitive=false given as a string searches case-insensitively', async () => {
     api.logBuffer = [entry('log', 'MATCH')];
-    const { body } = call(api, 'searchLogs', { pattern: 'match', caseSensitive: 'false' });
+    const { body } = await call(api, 'searchLogs', { pattern: 'match', caseSensitive: 'false' });
 
     expect(body.data.matches).toBe(1);
   });

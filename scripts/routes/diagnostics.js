@@ -4,8 +4,7 @@
  * Provides log access and system health monitoring for external MCP integration
  */
 
-/** Characters of each log message and stack that searchLogs scans. */
-const SEARCH_SCAN_CHARS = 500;
+import { SEARCH_SCAN_CHARS, SearchTimeoutError, runLogSearch } from './log-search.js';
 
 /** HTTP query flags arrive as strings; 'false' must not read as true. */
 function isTrue(value) {
@@ -15,6 +14,8 @@ function isTrue(value) {
 export class DiagnosticsAPI {
   constructor() {
     this.logBuffer = [];
+    // Replaceable in tests; see log-search.js
+    this.runSearch = runLogSearch;
     this.maxLogBuffer = 1000;
     this.errorPatterns = [
       /TypeError/i,
@@ -165,17 +166,13 @@ export class DiagnosticsAPI {
   /**
    * Search logs for specific patterns
    */
-  searchLogs(req, res) {
+  async searchLogs(req, res) {
     try {
       const { pattern, timeframe, level, caseSensitive = false } = req.query;
 
       if (!pattern) {
         return res.status(400).json({ error: 'Pattern parameter is required' });
       }
-
-      // No `g` flag: RegExp#test on a global regex resumes from lastIndex,
-      // which skipped every other matching entry.
-      const regex = new RegExp(pattern, isTrue(caseSensitive) ? '' : 'i');
 
       let logs = [...this.logBuffer];
 
@@ -191,14 +188,28 @@ export class DiagnosticsAPI {
         logs = logs.filter((log) => log.level === level);
       }
 
-      // Search pattern
-      // Scan only the head of each field: a pattern the validator accepts can
-      // still cost time that grows with the text, and this runs in the GM's
-      // browser. The head carries the message and the top stack frames.
+      // Scan only the head of each field: the head carries the message and
+      // the top stack frames, and the cost of a match grows with the text.
+      // The match runs in a Worker with a time limit (ADR-0007). No `g` flag:
+      // RegExp#test on a global regex resumes from lastIndex.
       const head = (text) => String(text).slice(0, SEARCH_SCAN_CHARS);
-      const matches = logs.filter(
-        (log) => regex.test(head(log.message)) || (log.stack && regex.test(head(log.stack)))
-      );
+      const job = {
+        source: pattern,
+        flags: isTrue(caseSensitive) ? '' : 'i',
+        fields: logs.map((log) => [head(log.message), log.stack ? head(log.stack) : null])
+      };
+      let indices;
+      try {
+        indices = await this.runSearch(job);
+      } catch (error) {
+        if (!(error instanceof SearchTimeoutError)) throw error;
+        return res.status(400).json({
+          success: false,
+          error: 'Validation Error',
+          message: error.message
+        });
+      }
+      const matches = indices.map((index) => logs[index]);
 
       res.json({
         success: true,

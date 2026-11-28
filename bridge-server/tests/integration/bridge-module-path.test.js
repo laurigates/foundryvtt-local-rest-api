@@ -25,6 +25,7 @@ import { createItemsRouter } from '../../routes/items.js';
 import { createScenesRouter } from '../../routes/scenes.js';
 import { createWorldRouter } from '../../routes/world.js';
 import { SocketMessageHandler } from '../../../scripts/socket-handler.js';
+import { SearchTimeoutError } from '../../../scripts/routes/log-search.js';
 import {
   SOCKET_NAME,
   isResponseMessage,
@@ -206,6 +207,17 @@ describe('bridge to module path', () => {
       expect(res.body).toMatchObject({ success: false, error: 'Bad Request' });
       expect(res.body.message).toEqual(expect.any(String));
     });
+  });
+
+  test('GET /api/diagnostics/search answers 400 when the search runs out of time (#53)', async () => {
+    moduleHandler.handlers.diagnostics.runSearch = () =>
+      Promise.reject(new SearchTimeoutError(2000));
+
+    const res = await request(server).get('/api/diagnostics/search').query({ pattern: 'x' });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ success: false, error: 'Bad Request' });
+    expect(res.body.message).toContain('2000 ms');
   });
 
   describe('diagnostics (#6)', () => {

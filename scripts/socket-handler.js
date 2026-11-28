@@ -184,6 +184,9 @@ export class SocketMessageHandler {
       const result = await this.routeMessage(messageType, validation.data, routedBody, user);
       return this.createSuccessResponse(requestId, result);
     } catch (error) {
+      if (error.code === 'Validation Error') {
+        return this.createErrorResponse(requestId, 'Validation Error', error.message);
+      }
       console.error('Foundry Local REST API | Error handling socket message:', error);
       return this.createErrorResponse(requestId, 'Internal Server Error', error.message);
     }
@@ -686,7 +689,10 @@ export class SocketMessageHandler {
       },
       getData: () => {
         if (statusCode !== 200) {
-          throw new Error(responseData?.message || `HTTP ${statusCode}`);
+          const error = new Error(responseData?.message || `HTTP ${statusCode}`);
+          // A route's refusal of its input keeps its type (ADR-0003)
+          if (responseData?.error === 'Validation Error') error.code = 'Validation Error';
+          throw error;
         }
         return responseData;
       }
