@@ -7,7 +7,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/rest-api.js", "scripts/build.js", "scripts/http-server.js"],
+      "entry": ["scripts/rest-api.js", "scripts/build.js"],
       "project": ["scripts/**/*.js", "tests/**/*.js"],
       "ignore": ["tests/mocks/foundry-mocks.js"],
       "ignoreDependencies": ["@testing-library/dom", "socket.io-mock", "@jest/globals"]

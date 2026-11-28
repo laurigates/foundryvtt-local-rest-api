@@ -37,8 +37,8 @@ export default [
     }
   },
   {
-    // Build script and HTTP server stub run under Node, not in Foundry
-    files: ['scripts/build.js', 'scripts/http-server.js'],
+    // The build script runs under Node, not in Foundry
+    files: ['scripts/build.js'],
     languageOptions: {
       globals: { ...globals.node }
     }
