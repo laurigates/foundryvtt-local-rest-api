@@ -179,7 +179,8 @@ Response:
 #### Limits and permissions for searches
 
 - `limit` is a whole number from 1 to 100. Numeric parameters accept only plain digits: `" 5"`, `"+5"`, `"20abc"`, `"5.9"` and `"1e9"` answer a `Validation Error`.
-- When the answering client is not a GM, actors, items and scenes the user cannot read are refused on `get` and left out of search results. The filter runs after `limit` is applied, so a non-GM search can return fewer than `limit` results.
+- **In practice every request is answered with a GM's permissions.** The answering client is always an active Gamemaster (ADR-0004), so the API key is the only gate. The rules below apply only when the checks run as a non-GM user, which no current deployment does; unit tests cover them.
+- For a non-GM user, actors, items and scenes the user cannot read are refused on `get` and left out of search results. The filter runs after `limit` is applied, so a non-GM search can return fewer than `limit` results.
 - What a non-GM reads depends on their ownership level:
 
   | Document | LIMITED | OBSERVER or OWNER |
