@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.2.0](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.1.3...v2.2.0) (2026-11-28)
+
+
+### Features
+
+* **validation:** validate items, scenes, world and diagnostics input ([41539fc](https://github.com/laurigates/foundryvtt-local-rest-api/commit/41539fc25f5984628704d53dcb20ed8d9d8e8c8d)), closes [#47](https://github.com/laurigates/foundryvtt-local-rest-api/issues/47)
+
+
+### Bug Fixes
+
+* **diagnostics:** bound chains of small repeats in the regex guard ([15894a5](https://github.com/laurigates/foundryvtt-local-rest-api/commit/15894a5279bc25783f653acaf9ebf41b11ff3561)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **diagnostics:** carry adjacency across group edges in the regex guard ([2ed1181](https://github.com/laurigates/foundryvtt-local-rest-api/commit/2ed1181107bd7b453523518a24f2d3de84ac5ebd)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **diagnostics:** count a group's choices in the regex guard's product ([ac86b92](https://github.com/laurigates/foundryvtt-local-rest-api/commit/ac86b9222044c1d4aecf52be23c6a7211ec49a66)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **diagnostics:** let parts that match nothing not separate repeats ([21feab4](https://github.com/laurigates/foundryvtt-local-rest-api/commit/21feab48736c5cb27e4677d4d7b9cb44d866ba0d)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **diagnostics:** refuse regex shapes that hang the log search ([4f46169](https://github.com/laurigates/foundryvtt-local-rest-api/commit/4f461694233091731577887d6a673f0f6858324c)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **diagnostics:** treat large {n,m} bounds as unbounded in the regex guard ([2dd6847](https://github.com/laurigates/foundryvtt-local-rest-api/commit/2dd684788b3e3e182d016e3010cabe99af59e072)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **permissions:** answer scenes.get for the active scene like scenes.current ([c442a2f](https://github.com/laurigates/foundryvtt-local-rest-api/commit/c442a2f02174a3ca552212fdc973b0f6c6fee22a)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **permissions:** check reads by ownership level, for items and scenes too ([9b30cc6](https://github.com/laurigates/foundryvtt-local-rest-api/commit/9b30cc63bf8db9d1bd3c2f7a401724bc14e80347)), closes [#15](https://github.com/laurigates/foundryvtt-local-rest-api/issues/15) [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **permissions:** give LIMITED readers directory fields of items and scenes ([2676dcf](https://github.com/laurigates/foundryvtt-local-rest-api/commit/2676dcf1439865e35748bb87197e6bfa730bd59c)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **permissions:** keep the active scene in non-GM scene searches ([381a289](https://github.com/laurigates/foundryvtt-local-rest-api/commit/381a28967a51046ef3530e8d732d75abed11853e)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+* **validation:** accept whole numbers only in numeric fields ([3b43bf8](https://github.com/laurigates/foundryvtt-local-rest-api/commit/3b43bf86f645d8773e858b70b7363babd5c19915)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+
+
+### Documentation
+
+* **adr:** record named operations only, move agent instructions to AGENTS.md ([#46](https://github.com/laurigates/foundryvtt-local-rest-api/issues/46)) ([8c7feca](https://github.com/laurigates/foundryvtt-local-rest-api/commit/8c7fecaec038a36f0abe9270e28032c364b7001f))
+
+
+### Miscellaneous
+
+* **permissions:** drop role entries for operations that do not exist ([b9aa967](https://github.com/laurigates/foundryvtt-local-rest-api/commit/b9aa9672c460e355acdba8e386983adadc33c85c)), closes [#50](https://github.com/laurigates/foundryvtt-local-rest-api/issues/50)
+
 ## [2.1.3](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.1.2...v2.1.3) (2026-11-25)
 
 
