@@ -1,0 +1,122 @@
+/**
+ * diagnostics.search pattern shapes (#50).
+ *
+ * searchLogs runs the caller's regex synchronously in the answering GM's
+ * browser tab against up to 1000 buffered entries. A quantified group that
+ * itself contains a quantifier or an alternation, and a backreference, are
+ * the shapes that backtrack exponentially, so the validator refuses them. The
+ * check is a heuristic: it narrows the risk and does not remove it.
+ */
+
+import { SocketMessageHandler } from '../../scripts/socket-handler.js';
+import { ValidationSchemas } from '../../scripts/validation/schemas.js';
+
+const schemas = new ValidationSchemas();
+
+describe('validatePattern refuses shapes that backtrack exponentially', () => {
+  test.each([
+    '(a+)+$',
+    '(a*)*',
+    '(a+)*b',
+    '(a|aa)+',
+    '(x|y)*z',
+    '((ab)+)*',
+    '((a+))+',
+    '(?:x+)+',
+    '(\\w+\\s?)+',
+    '(a+?)+',
+    '(a+){2,}',
+    '(a*){3}',
+    '(.)\\1',
+    '(?<n>a)\\k<n>',
+    // JavaScript closes a class at its first `]`: `[]` is an empty class and
+    // `[^]` matches any character (unlike PCRE, where a leading `]` is literal)
+    '[]a](a+)+',
+    '[^]a](a+)+'
+  ])('rejects %s', (pattern) => {
+    const result = schemas.validatePattern(pattern, 'pattern');
+    expect(result.valid).toBe(false);
+    expect(result.error).toMatch(/nested quantifier or backreference|adjacent repeated parts/);
+  });
+
+  test.each([
+    'TypeError',
+    'Type(Error)?|warn',
+    'foo|bar',
+    'a+b*c?',
+    '(ab)+',
+    '(abc){2}',
+    '[(+)]+',
+    '[a|b]+',
+    '\\(a+\\)+',
+    '\\d{3}-\\d+',
+    'module\\.(foo|bar)',
+    '\\\\1'
+  ])('accepts %s', (pattern) => {
+    expect(schemas.validatePattern(pattern, 'pattern')).toEqual({ valid: true, value: pattern });
+  });
+});
+
+/**
+ * Two unbounded atoms in a row that can match the same text backtrack
+ * polynomially. Measured in node on one non-matching line: `.*.*x` takes
+ * ~290 ms at 1,000 chars and ~2.6 s at 2,000; `.*.*.*x` did not finish in
+ * 120 s. A required atom between them (`.*error.*`, ~1 ms) or two distinct
+ * literals (`a+b+`) stays linear. Classes are not compared, so disjoint
+ * classes such as `[a-z]+[0-9]+` are refused too (conservative).
+ */
+describe('validatePattern refuses adjacent unbounded atoms', () => {
+  test.each([
+    '.*.*x',
+    '.*.*.*x',
+    '\\d+\\d+$',
+    '.*\\d+',
+    '\\w+\\s*\\w+',
+    '.*\\s?.*',
+    'a+a+',
+    'A+a*',
+    '[a-z]+[0-9]+'
+  ])('rejects %s', (pattern) => {
+    const result = schemas.validatePattern(pattern, 'pattern');
+    expect(result.valid).toBe(false);
+    expect(result.error).toMatch(/adjacent repeated parts/);
+  });
+
+  test.each([
+    '.*error.*',
+    'TypeError.*undefined',
+    'a+b+c+',
+    'a+b*c?',
+    '\\d+\\.\\d+',
+    '\\w+ \\w+',
+    '[*+]+x{2,5}y{3}',
+    'a+?b*?c+'
+  ])('accepts %s', (pattern) => {
+    expect(schemas.validatePattern(pattern, 'pattern').valid).toBe(true);
+  });
+});
+
+describe('diagnostics.search through SocketMessageHandler', () => {
+  test('a nested-quantifier pattern is a Validation Error and the route is not called', async () => {
+    global.game = {
+      user: { id: 'gm123', name: 'GM', role: 4, isGM: true },
+      actors: new Map(),
+      items: new Map(),
+      settings: { get: jest.fn().mockReturnValue(false) }
+    };
+    const handler = new SocketMessageHandler();
+    handler.setApiKey('k');
+    const searchLogs = jest.spyOn(handler.handlers.diagnostics, 'searchLogs');
+
+    const response = await handler.handleMessage({
+      type: 'diagnostics.search',
+      requestId: 'r1',
+      auth: { apiKey: 'k' },
+      params: { query: { pattern: '(a+)+$' }, params: {} },
+      body: null
+    });
+
+    expect(response.error).toBe('Validation Error');
+    expect(searchLogs).not.toHaveBeenCalled();
+  });
+});

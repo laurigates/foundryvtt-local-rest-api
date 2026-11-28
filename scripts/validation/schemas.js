@@ -272,7 +272,112 @@ export class ValidationSchemas {
     } catch {
       return { valid: false, error: `${fieldName} is not a valid regular expression` };
     }
+    const risk = this.backtrackingRisk(value);
+    if (risk) {
+      return { valid: false, error: `${fieldName} ${risk}, which can hang the log search` };
+    }
     return { valid: true, value };
+  }
+
+  /**
+   * Find a regex shape that backtracks badly, or return null.
+   *
+   * - A group repeated with `*`, `+` or `{…}` whose body holds a quantifier or
+   *   an alternation (`(a+)+`, `(a|aa)*`): exponential.
+   * - A backreference (`\\1`, `\\k<n>`).
+   * - Two adjacent atoms where the first repeats without bound and the second
+   *   is optional or also unbounded (`.*.*x`, `\\d+\\d+`): polynomial. Two distinct
+   *   literal characters (`a+b+`) are allowed; classes are not compared.
+   *
+   * A heuristic over the source text, run after the pattern has compiled. It
+   * follows JavaScript, where a class ends at its first `]`. It narrows the
+   * risk; a pattern it accepts can still be slow.
+   * @returns {string|null} what was found, phrased for the error message
+   */
+  backtrackingRisk(source) {
+    const frames = [{ risky: false, prev: null }];
+    const top = () => frames[frames.length - 1];
+    let i = 0;
+
+    // Read a quantifier at i, if any, and step past it (and a lazy `?`).
+    const readQuantifier = () => {
+      const char = source[i];
+      let quantifier = null;
+      if (char === '*' || char === '+' || char === '?') {
+        quantifier = { repeats: char !== '?', unbounded: char !== '?', optional: char !== '+' };
+        i++;
+      } else if (char === '{') {
+        const match = /^\{(\d+)(,(\d*))?\}/.exec(source.slice(i));
+        if (!match) return null;
+        const min = Number(match[1]);
+        const max = match[2] === undefined ? min : match[3] === '' ? Infinity : Number(match[3]);
+        quantifier = { repeats: max > 1, unbounded: max === Infinity, optional: min === 0 };
+        i += match[0].length;
+      }
+      if (quantifier && source[i] === '?') i++;
+      return quantifier;
+    };
+
+    // Record one atom and its quantifier; report adjacent unbounded atoms.
+    const atom = (literal) => {
+      const frame = top();
+      const quantifier = readQuantifier();
+      if (quantifier) frame.risky = true;
+      const prev = frame.prev;
+      if (
+        prev?.unbounded &&
+        quantifier &&
+        (quantifier.unbounded || quantifier.optional) &&
+        !(prev.literal && literal && prev.literal.toLowerCase() !== literal.toLowerCase())
+      ) {
+        return 'has adjacent repeated parts';
+      }
+      frame.prev = { literal, unbounded: Boolean(quantifier?.unbounded) };
+      return quantifier;
+    };
+
+    while (i < source.length) {
+      const char = source[i];
+      if (char === '\\') {
+        const next = source[i + 1];
+        if (/[1-9]/.test(next) || next === 'k') return 'has a nested quantifier or backreference';
+        i += 2;
+        const risk = atom(/[A-Za-z0-9]/.test(next) ? null : next);
+        if (typeof risk === 'string') return risk;
+      } else if (char === '[') {
+        i++;
+        while (i < source.length && source[i] !== ']') i += source[i] === '\\' ? 2 : 1;
+        i++;
+        const risk = atom(null);
+        if (typeof risk === 'string') return risk;
+      } else if (char === '(') {
+        i++;
+        const prefix = /^\?(?::|=|!|<=|<!|<[^>]*>)/.exec(source.slice(i));
+        if (prefix) i += prefix[0].length;
+        frames.push({ risky: false, prev: null });
+      } else if (char === ')') {
+        i++;
+        const closed = frames.length > 1 ? frames.pop() : { risky: false };
+        const parent = top();
+        const start = i;
+        const quantifier = atom(null);
+        if (typeof quantifier === 'string') return quantifier;
+        if (quantifier?.repeats && closed.risky) return 'has a nested quantifier or backreference';
+        if (closed.risky || i > start) parent.risky = true;
+      } else if (char === '|') {
+        top().risky = true;
+        top().prev = null;
+        i++;
+      } else if (char === '^' || char === '$') {
+        top().prev = null;
+        i++;
+      } else {
+        i++;
+        const risk = atom(char === '.' ? null : char);
+        if (typeof risk === 'string') return risk;
+      }
+    }
+    return null;
   }
 
   /**
