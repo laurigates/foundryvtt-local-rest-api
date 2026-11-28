@@ -379,12 +379,17 @@ export class ValidationSchemas {
       const own = char === null ? null : new Set([char]);
       const union = prev.literals && own ? new Set([...prev.literals, ...own]) : null;
       const carried = prev.unbounded || prev.choices > 1;
-      if (!nullable && !unbounded && spread === 1) {
-        // A part that must consume and offers no choice ends the run
+      // A class (`.`, `\\w`, `[a-z]`) in an unbounded run matches what the run
+      // matches, so it does not separate the run from the next part. Measured
+      // in node on 500 characters: `.*..*x` costs as much as `.*.*x` (#53).
+      const classInRun = char === null && !group && overlaps && prev.unbounded;
+      if (!nullable && !unbounded && spread === 1 && !classInRun) {
+        // A literal, or a group, that must consume and offers no choice ends
+        // the run
         current.prev = { unbounded: false, literals: new Set(), choices: 1 };
       } else if (!nullable) {
         current.prev = {
-          unbounded,
+          unbounded: unbounded || (overlaps && prev.unbounded),
           literals: overlaps && carried ? union : own,
           choices: (overlaps ? prev.choices : 1) * finite
         };
