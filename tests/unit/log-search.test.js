@@ -103,6 +103,22 @@ describe('runLogSearch', () => {
     expect(worker.terminate).toHaveBeenCalled();
   });
 
+  test('falls back to the calling thread when the Worker fails to load (CSP)', async () => {
+    // A Content-Security-Policy without blob: workers does not make
+    // `new Worker` throw: the Worker fires `error` once its script is refused
+    // (checked in Chromium through Playwright).
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const worker = {
+      terminate: jest.fn(),
+      postMessage: jest.fn(() => setTimeout(() => worker.onerror({ message: undefined }), 0))
+    };
+
+    await expect(runLogSearch(job, { createWorker: () => worker })).resolves.toEqual([1, 2]);
+    expect(worker.terminate).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   test('searches in the calling thread where no Worker can be made', async () => {
     await expect(runLogSearch(job, { createWorker: () => null })).resolves.toEqual([1, 2]);
   });

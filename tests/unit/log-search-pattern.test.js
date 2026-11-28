@@ -143,7 +143,10 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '(?:ab{1,4})(?:c{1,4})',
     '.*\\.js',
     '\\w+\\.\\w+',
-    '\\[\\w+\\] .*'
+    '\\[\\w+\\] .*',
+    'Error: .*',
+    'TypeError: .* is not a function',
+    'at \\w+ \\(.*\\.js:\\d+:\\d+\\)'
   ])('accepts %s', (pattern) => {
     expect(schemas.validatePattern(pattern, 'pattern').valid).toBe(true);
   });
