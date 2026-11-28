@@ -190,6 +190,24 @@ describe('bridge to module path', () => {
     });
   });
 
+  describe('validation errors answer 400 on every route (#53)', () => {
+    test.each([
+      ['/api/items', { limit: 500 }],
+      ['/api/items/..%2Fx', {}],
+      ['/api/scenes', { limit: 0 }],
+      ['/api/diagnostics/logs', { lines: 5000 }],
+      ['/api/diagnostics/search', { pattern: '(a+)+$' }],
+      ['/api/diagnostics/search', {}],
+      ['/api/diagnostics/errors', { timeframe: 'soon' }]
+    ])('GET %s %j', async (path, query) => {
+      const res = await request(server).get(path).query(query);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ success: false, error: 'Bad Request' });
+      expect(res.body.message).toEqual(expect.any(String));
+    });
+  });
+
   describe('diagnostics (#6)', () => {
     test('GET /api/diagnostics/logs returns captured log entries', async () => {
       moduleHandler.handlers.diagnostics.logBuffer = [
