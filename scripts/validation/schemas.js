@@ -521,10 +521,18 @@ export class ValidationSchemas {
       return { valid: false, error: `${fieldName} is required` };
     }
 
+    // Whole numbers only. parseInt read leading digits, so '20abc' passed as
+    // 20, '1e9' as 1 and '5.9' as 5.
     let num;
     if (typeof value === 'string') {
-      num = parseInt(value, 10);
+      if (!/^-?\d+$/.test(value)) {
+        return { valid: false, error: `${fieldName} must be a whole number` };
+      }
+      num = Number(value);
     } else if (typeof value === 'number') {
+      if (!Number.isNaN(value) && Number.isFinite(value) && !Number.isInteger(value)) {
+        return { valid: false, error: `${fieldName} must be a whole number` };
+      }
       num = value;
     } else {
       return { valid: false, error: `${fieldName} must be a number` };
