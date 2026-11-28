@@ -102,7 +102,15 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '.{0,16}.{0,16}.{0,16}.{0,16}x',
     '.{1,16}.{1,16}.{1,16}.{1,16}.{1,16}.{1,16}x',
     '(.{0,16})(.{0,16})(.{0,16})(.{0,16})(.{0,16})x',
-    '(?:.{1,16})(?:.{1,16})(?:.{1,16})(?:.{1,16})(?:.{1,16})(?:.{1,16})x'
+    '(?:.{1,16})(?:.{1,16})(?:.{1,16})(?:.{1,16})(?:.{1,16})(?:.{1,16})x',
+    // A class or a bounded repeat between two unbounded parts does not
+    // separate them; only a literal does (#53)
+    '.*.{1,2}.*x',
+    '.*\\w{1,3}.*x',
+    '\\d+\\d{1,2}\\d+x',
+    '.*..*x',
+    '.*\\w.*x',
+    '.*[a-z].*x'
   ])('rejects %s', (pattern) => {
     const result = schemas.validatePattern(pattern, 'pattern');
     expect(result.valid).toBe(false);
@@ -131,7 +139,10 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '\\d{4}-\\d{2}-\\d{2}T\\d{20}',
     'x{100}.*',
     '(\\d{2,3})-(\\d{2,3})',
-    '(?:ab{1,4})(?:c{1,4})'
+    '(?:ab{1,4})(?:c{1,4})',
+    '.*\\.js',
+    '\\w+\\.\\w+',
+    '\\[\\w+\\] .*'
   ])('accepts %s', (pattern) => {
     expect(schemas.validatePattern(pattern, 'pattern').valid).toBe(true);
   });
