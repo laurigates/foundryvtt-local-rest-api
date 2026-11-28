@@ -303,7 +303,6 @@ export class SocketMessageHandler {
     const systemOps = {
       'world.info': 'world.info',
       'scenes.current': 'scenes.current',
-      'scenes.list': 'scenes.list',
       'diagnostics.health': 'diagnostics.health',
       'diagnostics.logs': 'diagnostics.logs',
       'diagnostics.search': 'diagnostics.search',
