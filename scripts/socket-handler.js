@@ -17,6 +17,15 @@ import { CompendiumAPI } from './routes/compendium.js';
 /** Categories whose documents carry ownership checked on read. */
 const READ_CHECKED = ['actors', 'items', 'scenes'];
 
+/**
+ * What a LIMITED reader sees of an item or scene: the fields Foundry shows in
+ * its sidebar and scene navigation, without sheet contents.
+ */
+const LIMITED_FIELDS = {
+  items: ['id', 'name', 'type', 'img'],
+  scenes: ['id', 'name', 'navName', 'img', 'thumb', 'active', 'navigation']
+};
+
 export class SocketMessageHandler {
   constructor() {
     this.authManager = new AuthManager();
@@ -319,16 +328,19 @@ export class SocketMessageHandler {
     // Document-level read checks. An unknown actor is Not Found here; an
     // unknown item or scene reaches its route, which answers 404 itself.
     if (action === 'get' && params.id && READ_CHECKED.includes(category)) {
-      if (this.isActiveScene(category, params.id)) {
-        return { success: true };
-      }
-      const target = this.readTarget(category, params.id);
-      if (!target) {
+      const access = this.readAccess(category, user, params.id);
+      if (access.missing) {
         return category === 'actors'
           ? { success: false, error: 'Not Found', message: 'Actor not found' }
           : { success: true };
       }
-      return this.permissionValidator.validateDocumentPermission(user, target, 'read');
+      if (!access.allowed) {
+        return {
+          success: false,
+          error: 'Forbidden',
+          message: `You do not have permission to read this ${category.slice(0, -1)}`
+        };
+      }
     }
 
     if (category === 'dice' && action === 'roll') {
@@ -404,20 +416,26 @@ export class SocketMessageHandler {
       const readable = responseData.data
         .map((summary) => ({
           summary,
-          target: this.readTarget(category, summary.id, summary.owner?.id)
+          access: this.readAccess(category, user, summary.id, summary.owner?.id)
         }))
-        .filter(
-          ({ summary, target }) =>
-            this.isActiveScene(category, summary.id) ||
-            (target &&
-              this.permissionValidator.validateDocumentPermission(user, target, 'read').success)
-        );
-      responseData.data = readable.map(({ summary, target }) =>
+        .filter(({ access }) => access.allowed);
+      responseData.data = readable.map(({ summary, access }) =>
         category === 'actors'
-          ? this.permissionValidator.sanitizeDocumentData(user, target, summary)
-          : summary
+          ? this.permissionValidator.sanitizeDocumentData(user, access.target, summary)
+          : this.limitedView(category, summary, access)
       );
       responseData.total = responseData.data.length;
+    }
+
+    // A LIMITED reader of an item or scene gets its directory fields only
+    if (
+      action === 'get' &&
+      (category === 'items' || category === 'scenes') &&
+      responseData?.data &&
+      !user?.isGM
+    ) {
+      const access = this.readAccess(category, user, params.id);
+      responseData.data = this.limitedView(category, responseData.data, access);
     }
 
     // Sanitize single actor data
@@ -441,6 +459,44 @@ export class SocketMessageHandler {
    */
   isActiveScene(category, id) {
     return category === 'scenes' && id !== undefined && id === game.scenes?.active?.id;
+  }
+
+  /**
+   * Whether a user may read an actor, item or scene, and whether in full.
+   *
+   * Actors need LIMITED and are sanitized by sanitizeDocumentData. World
+   * items and scenes need LIMITED, and below OBSERVER answer their directory
+   * fields only. An item on an actor needs OBSERVER on the actor, because a
+   * limited actor sheet hides its inventory. The active scene is always read
+   * in full, and GMs read everything.
+   * @returns {{allowed: boolean, full: boolean, missing?: boolean, target?: object}}
+   */
+  readAccess(category, user, id, ownerId) {
+    if (this.isActiveScene(category, id)) return { allowed: true, full: true };
+    const target = this.readTarget(category, id, ownerId);
+    if (!target) return { allowed: false, full: false, missing: true };
+    if (user?.isGM) return { allowed: true, full: true, target };
+    if (category === 'actors') {
+      const allowed = this.permissionValidator.validateDocumentPermission(
+        user,
+        target,
+        'read'
+      ).success;
+      return { allowed, full: allowed, target };
+    }
+    const { LIMITED, OBSERVER } = this.permissionValidator.DOCUMENT_PERMISSIONS;
+    const level = this.permissionValidator.readLevel(user, target);
+    const embedded = category === 'items' && target !== game.items?.get(id);
+    return { allowed: level >= (embedded ? OBSERVER : LIMITED), full: level >= OBSERVER, target };
+  }
+
+  /**
+   * An item or scene payload as a reader without full access sees it.
+   */
+  limitedView(category, data, access) {
+    if (access.full || !data) return data;
+    const fields = LIMITED_FIELDS[category];
+    return Object.fromEntries(fields.filter((f) => f in data).map((f) => [f, data[f]]));
   }
 
   /**
