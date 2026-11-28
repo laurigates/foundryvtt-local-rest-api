@@ -26,3 +26,18 @@ export function sendModuleRefusal(res, error) {
   });
   return true;
 }
+
+/**
+ * Answer the module's 'Validation Error' (bad input, such as a limit above
+ * 100 or a regex the module refuses) with 400 Bad Request.
+ * @returns {boolean} true when the response was sent
+ */
+export function sendValidationError(res, error) {
+  if (error?.code !== 'Validation Error') return false;
+  res.status(400).json({
+    success: false,
+    error: 'Bad Request',
+    message: error.message
+  });
+  return true;
+}
