@@ -52,8 +52,23 @@ describe('WORKER_SOURCE', () => {
     return self.postMessage.mock.calls[0][0];
   }
 
-  test('runs matchIndices inside the worker scope', () => {
-    expect(runSource(job)).toEqual({ indices: [1, 2] });
+  test.each([
+    ['the sample job', job],
+    ['case-sensitive', { ...job, flags: '' }],
+    ['no fields', { ...job, fields: [] }],
+    [
+      'a stack-only match',
+      {
+        source: 'at x',
+        flags: '',
+        fields: [
+          ['m', 'Error\n at x'],
+          ['n', null]
+        ]
+      }
+    ]
+  ])('agrees with matchIndices: %s', (_name, data) => {
+    expect(runSource(data)).toEqual({ indices: matchIndices(data) });
   });
 
   test('reports a failure as a message instead of throwing', () => {

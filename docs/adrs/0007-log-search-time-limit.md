@@ -36,7 +36,7 @@ Across 2000 fields, 318 ms each is over ten minutes.
 
 1. **The match runs in a Worker that is terminated after
    `SEARCH_TIMEOUT_MS` (2000 ms).** `scripts/routes/log-search.js` builds the
-   Worker from a Blob URL holding `matchIndices`, so the module ships no
+   Worker from a Blob URL holding `WORKER_SOURCE`, so the module ships no
    extra file and needs no `module.json` entry. The route posts the
    timeframe- and level-filtered fields, already cut to 500 characters, and
    gets back the indices that match.
