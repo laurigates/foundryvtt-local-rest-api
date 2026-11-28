@@ -75,7 +75,13 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '.*\\s?.*',
     'a+a+',
     'A+a*',
-    '[a-z]+[0-9]+'
+    '[a-z]+[0-9]+',
+    // Groups pass their first and last parts to their neighbours
+    '(.*)(.*)x',
+    '.*(.*)x',
+    '(?:.*)(?:.*)x',
+    '.*(a|.*)x',
+    '(a|.*)(.*)x'
   ])('rejects %s', (pattern) => {
     const result = schemas.validatePattern(pattern, 'pattern');
     expect(result.valid).toBe(false);
@@ -90,7 +96,10 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '\\d+\\.\\d+',
     '\\w+ \\w+',
     '[*+]+x{2,5}y{3}',
-    'a+?b*?c+'
+    'a+?b*?c+',
+    '.*(error)x',
+    '(error).*',
+    '(foo|bar).*baz'
   ])('accepts %s', (pattern) => {
     expect(schemas.validatePattern(pattern, 'pattern').valid).toBe(true);
   });

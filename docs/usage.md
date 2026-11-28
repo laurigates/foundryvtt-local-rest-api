@@ -259,10 +259,10 @@ them, never sent as `null`. Entries of document types without a `type` field
 
 **GET** `/api/diagnostics/logs?lines=50&level=error&since=<ISO time>&source=module&includeStack=false`
 **GET** `/api/diagnostics/search?pattern=TypeError&timeframe=3600&level=error&caseSensitive=false`
-
-`pattern` is a JavaScript regular expression of at most 100 characters. It runs in the GM's browser, so shapes that backtrack badly answer a `Validation Error`: a repeated group containing a quantifier or `|` (`(a+)+`, `(a|b)*`), a backreference (`\1`), and two repeated parts in a row that can match the same text (`.*.*`, `\d+\d*`). The search scans the first 500 characters of each entry's message and stack.
 **GET** `/api/diagnostics/health`
 **GET** `/api/diagnostics/errors?timeframe=3600`
+
+`pattern` is a JavaScript regular expression of at most 100 characters. It runs in the GM's browser, so shapes that backtrack badly answer a `Validation Error`: a repeated group containing a quantifier or `|` (`(a+)+`, `(a|b)*`), a backreference (`\1`), and two repeated parts in a row that can match the same text (`.*.*`, `\d+\d*`, also across groups such as `(.*)(.*)`). The search scans the first 500 characters of each entry's message and stack.
 
 These read the log buffer the module keeps in the answering browser and answer
 in the `{success, data}` envelope. Optional fields (`stack`, `server.uptime`,
