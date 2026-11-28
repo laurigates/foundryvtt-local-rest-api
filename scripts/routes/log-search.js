@@ -24,8 +24,7 @@ export class SearchTimeoutError extends Error {
 }
 
 /**
- * The indices of the fields that match. Runs inside the Worker as source
- * text, so it uses no imports, closures or syntax that needs a runtime helper.
+ * The indices of the fields that match.
  * @param {{source: string, flags: string, fields: Array<[string, string|null]>}} job
  * @returns {number[]}
  */
@@ -33,17 +32,30 @@ export function matchIndices(job) {
   const regex = new RegExp(job.source, job.flags);
   const indices = [];
   for (let i = 0; i < job.fields.length; i++) {
-    const message = job.fields[i][0];
-    const stack = job.fields[i][1];
+    const [message, stack] = job.fields[i];
     if (regex.test(message) || (stack !== null && regex.test(stack))) indices.push(i);
   }
   return indices;
 }
 
-/** The Worker's whole program: run matchIndices on each message. */
+/**
+ * The Worker's whole program: matchIndices on each message, written out as
+ * text. It is not built from `matchIndices.toString()`, because any tool
+ * that rewrites the module (coverage counters, a bundler) would rewrite that
+ * text too and leave references the Worker cannot resolve. A test runs this
+ * source and checks that it agrees with matchIndices.
+ */
 export const WORKER_SOURCE = `self.onmessage = function (event) {
   try {
-    self.postMessage({ indices: (${matchIndices.toString()})(event.data) });
+    var job = event.data;
+    var regex = new RegExp(job.source, job.flags);
+    var indices = [];
+    for (var i = 0; i < job.fields.length; i++) {
+      var message = job.fields[i][0];
+      var stack = job.fields[i][1];
+      if (regex.test(message) || (stack !== null && regex.test(stack))) indices.push(i);
+    }
+    self.postMessage({ indices: indices });
   } catch (error) {
     self.postMessage({ error: String((error && error.message) || error) });
   }
