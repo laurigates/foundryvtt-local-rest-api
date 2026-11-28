@@ -92,6 +92,19 @@ describe('DiagnosticsAPI response shapes', () => {
     expect(body.data.searchTimeframe).toBe('all');
   });
 
+  test('search scans the first 500 characters of message and stack', () => {
+    const pad = 'x'.repeat(500);
+    api.logBuffer = [
+      entry('log', `marker ${pad}`),
+      entry('log', `${pad} marker`),
+      entry('error', 'boom', `marker ${pad}`),
+      entry('error', 'boom', `${pad} marker`)
+    ];
+    const { body } = call(api, 'searchLogs', { pattern: 'marker' });
+
+    expect(body.data.matches).toBe(2);
+  });
+
   test('caseSensitive=false given as a string searches case-insensitively', () => {
     api.logBuffer = [entry('log', 'MATCH')];
     const { body } = call(api, 'searchLogs', { pattern: 'match', caseSensitive: 'false' });

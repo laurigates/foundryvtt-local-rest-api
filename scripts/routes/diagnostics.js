@@ -4,6 +4,9 @@
  * Provides log access and system health monitoring for external MCP integration
  */
 
+/** Characters of each log message and stack that searchLogs scans. */
+const SEARCH_SCAN_CHARS = 500;
+
 /** HTTP query flags arrive as strings; 'false' must not read as true. */
 function isTrue(value) {
   return value === true || value === 'true' || value === '1';
@@ -189,8 +192,12 @@ export class DiagnosticsAPI {
       }
 
       // Search pattern
+      // Scan only the head of each field: a pattern the validator accepts can
+      // still cost time that grows with the text, and this runs in the GM's
+      // browser. The head carries the message and the top stack frames.
+      const head = (text) => String(text).slice(0, SEARCH_SCAN_CHARS);
       const matches = logs.filter(
-        (log) => regex.test(log.message) || (log.stack && regex.test(log.stack))
+        (log) => regex.test(head(log.message)) || (log.stack && regex.test(head(log.stack)))
       );
 
       res.json({
