@@ -19,6 +19,7 @@ export class SocketMessageHandler {
     this.authManager = new AuthManager();
     this.permissionValidator = new PermissionValidator();
     this.validationSchemas = new ValidationSchemas();
+    this.validators = Object.freeze(this.buildValidators());
 
     // Initialize API handlers
     this.handlers = {
@@ -231,9 +232,8 @@ export class SocketMessageHandler {
    * the request query so the route reads them from `req.query`.
    */
   async validateInput(type, params, body) {
-    const validators = this.validators;
     // Own properties only: `constructor` or `toString` is not an operation.
-    const validate = Object.hasOwn(validators, type) ? validators[type] : null;
+    const validate = Object.hasOwn(this.validators, type) ? this.validators[type] : null;
     if (!validate) {
       return { valid: false, errors: [`Unknown operation: ${type}`], data: {} };
     }
@@ -244,12 +244,11 @@ export class SocketMessageHandler {
    * The input validator of every named operation (ADR-0006 Decision 1). A type
    * missing from this table is not an operation and fails validation.
    */
-  get validators() {
+  buildValidators() {
     const schemas = this.validationSchemas;
     const query = (params) => params.query || {};
     return {
-      'actors.search': (params) =>
-        this.asQuery(schemas.validateActorSearch(params.query || params)),
+      'actors.search': (params) => this.asQuery(schemas.validateActorSearch(query(params))),
       'actors.get': (params) => this.asId(params),
       'items.search': (params) => this.asQuery(schemas.validateItemSearch(query(params))),
       'items.get': (params) => this.asId(params),

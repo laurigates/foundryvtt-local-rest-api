@@ -35,7 +35,7 @@ export function createDiagnosticsRouter(socketClient) {
 
   /**
    * Search logs
-   * GET /api/diagnostics/search?query=error&level=error&limit=50
+   * GET /api/diagnostics/search?pattern=TypeError&timeframe=3600&level=error&caseSensitive=false
    */
   router.get('/search', async (req, res) => {
     try {
