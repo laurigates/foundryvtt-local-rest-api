@@ -91,7 +91,12 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '.*\\B.*x',
     '.*(\\b.*)x',
     'a+b?.*x',
-    '\\d+-?\\d+x'
+    '\\d+-?\\d+x',
+    // A large upper bound acts as unbounded on a 500-character field
+    '.{0,500}.{0,500}x',
+    '.{0,99}.{0,99}.{0,99}x',
+    '\\d{1,999}\\d{1,999}x',
+    '.{17,}?.*x'
   ])('rejects %s', (pattern) => {
     const result = schemas.validatePattern(pattern, 'pattern');
     expect(result.valid).toBe(false);
@@ -113,7 +118,9 @@ describe('validatePattern refuses adjacent unbounded atoms', () => {
     '.*(error).*',
     '.*\\berror\\b.*',
     '^.*$',
-    'a+b+'
+    'a+b+',
+    '\\d{1,4}-\\d{1,4}',
+    '.*\\d{2,3}x'
   ])('accepts %s', (pattern) => {
     expect(schemas.validatePattern(pattern, 'pattern').valid).toBe(true);
   });
