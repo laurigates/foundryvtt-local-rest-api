@@ -35,9 +35,12 @@ reason.
 ## Decision
 
 1. **Every operation is named.** A request names one `<category>.<action>`
-   that the module registers, with its own input validation, its own handler
-   and a response under ADR-0003's `{success, data}` contract. An unknown name
-   is an error. It is never interpreted as code.
+   that the module registers, with its own handler and a response under
+   ADR-0003's `{success, data}` contract. An unknown name is an error. It is
+   never interpreted as code. Every new operation also gets its own input
+   validator; `items.*`, `scenes.*`, `world.*` and `diagnostics.*` predate
+   this rule and still pass through `validateInput` unchecked (known debt,
+   tracked in #47).
 2. **No script execution, ever.** No route, setting or debug mode evaluates
    caller-supplied JavaScript, macro source, or expressions (`eval`,
    `new Function`, dynamic `import()` of a caller-supplied URL, executing a
@@ -62,7 +65,12 @@ reason.
 
 - The attack surface is the list of named operations, which can be read and
   audited from `scripts/routes/` and `bridge-server/routes/`. A leaked API key
-  (ADR-0005) gives read access and dice rolls, not code execution as the GM.
+  (ADR-0005) gives read access and dice rolls (which can post chat messages
+  as the answering GM), not code execution as the GM.
+- Two unreachable leftovers sit outside this surface and are slated for
+  removal: `AuthManager.createApiUser` (`scripts/auth.js`, a `User.create`
+  nothing calls) and `scripts/http-server.js` (an older `getRoute` dispatch
+  that bypasses `validateInput`). Neither is wired to a route (#47).
 - A capability that needs browser-side code costs a module release; it cannot
   be shipped from the client side alone. That is intended.
 - Clients that need a generic scripting hook are out of scope for this module.

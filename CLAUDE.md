@@ -43,6 +43,7 @@ foundryvtt-local-rest-api/
 │       ├── dice.js          # Dice rolling API
 │       ├── scenes.js        # Scene data access
 │       ├── world.js         # World information
+│       ├── compendium.js    # Compendium search
 │       └── diagnostics.js   # Status & health checks
 ├── bridge-server/           # Node.js Bridge Server (HTTP Context)
 │   ├── server.js            # Express HTTP server
@@ -94,7 +95,7 @@ ADR before proposing a change, and propose the change as a new ADR first.
   registered `<category>.<action>` with its own validator and handler. No
   route evaluates caller-supplied JavaScript or macro source, and none will.
   [ADR-0006](docs/adrs/0006-named-operations-only.md).
-- **Read-only apart from dice.** Document writes belong to foundryvtt-mcp's
+- **Read-only apart from dice** (a roll may post to chat). Document writes belong to foundryvtt-mcp's
   Socket.IO `modifyDocument` path
   ([foundryvtt-mcp ADR-0011](https://github.com/laurigates/foundryvtt-mcp/blob/main/docs/adrs/0011-dual-mode-transport.md)).
 - **The response contract is public API.** `{success, data}` and its field
