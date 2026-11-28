@@ -117,6 +117,15 @@ describe('runLogSearch', () => {
     expect(worker.terminate).toHaveBeenCalled();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+
+    // Later searches skip the refused Worker even where Worker exists
+    global.Worker = jest.fn();
+    try {
+      expect(createSearchWorker()).toBeNull();
+      expect(global.Worker).not.toHaveBeenCalled();
+    } finally {
+      delete global.Worker;
+    }
   });
 
   test('searches in the calling thread where no Worker can be made', async () => {
@@ -131,6 +140,11 @@ describe('createSearchWorker', () => {
   });
 
   test('builds a Worker from a Blob URL where the browser has one', () => {
+    // A fresh module copy: an earlier test left this one marked as refused
+    let createSearchWorker;
+    jest.isolateModules(() => {
+      ({ createSearchWorker } = require('../../scripts/routes/log-search.js'));
+    });
     const made = [];
     global.Worker = jest.fn(function (url) {
       made.push(url);

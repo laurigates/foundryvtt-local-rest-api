@@ -64,6 +64,9 @@ export const WORKER_SOURCE = `self.onmessage = function (event) {
 // Made once and kept for the module's lifetime; revoking it after a search
 // would break the next one.
 let workerUrl = null;
+// Set once a Worker failed to start: a page that refused one Blob Worker
+// refuses every later one, so later searches skip it.
+let workerRefused = false;
 
 /**
  * A Worker running WORKER_SOURCE, or null where the environment cannot make
@@ -72,6 +75,7 @@ let workerUrl = null;
  */
 export function createSearchWorker() {
   if (
+    workerRefused ||
     typeof Worker !== 'function' ||
     typeof Blob !== 'function' ||
     typeof URL?.createObjectURL !== 'function'
@@ -116,7 +120,10 @@ export function runLogSearch(
     // means the Worker did not start. A Content-Security-Policy without
     // blob: workers ends up here, not in createSearchWorker: `new Worker`
     // succeeds and the refused script fires `error` later.
+    // Keep it that way: an error escaping the program after the match
+    // started would rerun a possibly slow match here, with no limit.
     worker.onerror = (event) => {
+      workerRefused = true;
       console.warn('DiagnosticsAPI | Log search runs without a time limit:', event?.message);
       try {
         finish(resolve, matchIndices(job));
