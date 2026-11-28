@@ -254,7 +254,18 @@ describe('SocketMessageHandler input validators (#47)', () => {
 describe('ValidationSchemas.validateNumber is strict (#50)', () => {
   const schemas = new ValidationSchemas();
 
-  test.each(['20abc', '1e9', '5.9', ' 20', '', '0x10', 5.9, Number.NaN])('rejects %p', (value) => {
+  test.each([
+    '20abc',
+    '1e9',
+    '5.9',
+    ' 20',
+    '+5',
+    '',
+    '0x10',
+    5.9,
+    Number.NaN,
+    Number.POSITIVE_INFINITY
+  ])('rejects %p', (value) => {
     expect(schemas.validateNumber(value, 'n', 0, 1e9).valid).toBe(false);
   });
 
@@ -280,5 +291,16 @@ describe('ValidationSchemas.validateNumber is strict (#50)', () => {
       bridgeRequest('items.search', { query: { limit: '20abc' } })
     );
     expect(response.error).toBe('Validation Error');
+  });
+});
+
+describe('validateNumber keeps its NaN and Infinity messages', () => {
+  const schemas = new ValidationSchemas();
+
+  test.each([
+    [Number.NaN, 'n must be a valid number'],
+    [Number.POSITIVE_INFINITY, 'n must be finite']
+  ])('%p', (value, error) => {
+    expect(schemas.validateNumber(value, 'n', 0, 10)).toEqual({ valid: false, error });
   });
 });

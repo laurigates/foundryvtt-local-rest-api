@@ -214,6 +214,37 @@ describe('read checks through SocketMessageHandler (#50)', () => {
     expect(await searchIds('scenes.search')).toEqual(['sceneHidden0001', 'sceneShared0001']);
   });
 
+  test('scenes.get answers the active scene to a non-GM, as scenes.current does', async () => {
+    game.scenes.active = game.scenes.get('sceneHidden0001');
+
+    const response = await get('scenes.get', 'sceneHidden0001');
+
+    expect(response.success).toBe(true);
+    expect(response.data.data.id).toBe('sceneHidden0001');
+  });
+
+  test("an embedded item follows its actor's ownership, not its own", async () => {
+    const item = game.actors.get('actorHidden0001').items.get('itemOnHidden001');
+    item.ownership = { player1: 3 };
+
+    const response = await get('items.get', 'itemOnHidden001');
+
+    expect(response.success).toBe(false);
+    expect(response.error).toBe('Forbidden');
+  });
+
+  test('a search hit whose owning actor is gone is dropped', async () => {
+    jest.spyOn(handler.handlers.items, 'searchItems').mockImplementation((_req, res) =>
+      res.json({
+        success: true,
+        data: [{ id: 'orphanItem00001', owner: { id: 'actorGone000001', name: 'Gone' } }],
+        total: 1
+      })
+    );
+
+    expect(await searchIds('items.search')).toEqual([]);
+  });
+
   test('a missing id still reaches the route, which answers 404', async () => {
     const response = await get('items.get', 'missingItem0001');
 
