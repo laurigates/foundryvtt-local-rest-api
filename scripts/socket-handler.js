@@ -14,6 +14,9 @@ import { WorldAPI } from './routes/world.js';
 import { DiagnosticsAPI } from './routes/diagnostics.js';
 import { CompendiumAPI } from './routes/compendium.js';
 
+/** Categories whose documents carry ownership checked on read. */
+const READ_CHECKED = ['actors', 'items', 'scenes'];
+
 export class SocketMessageHandler {
   constructor() {
     this.authManager = new AuthManager();
@@ -313,13 +316,16 @@ export class SocketMessageHandler {
       return this.permissionValidator.validateSystemPermission(user, systemOps[type]);
     }
 
-    // Document-level permission checks
-    if (category === 'actors' && action === 'get' && params.id) {
-      const actor = game.actors.get(params.id);
-      if (!actor) {
-        return { success: false, error: 'Not Found', message: 'Actor not found' };
+    // Document-level read checks. An unknown actor is Not Found here; an
+    // unknown item or scene reaches its route, which answers 404 itself.
+    if (action === 'get' && params.id && READ_CHECKED.includes(category)) {
+      const target = this.readTarget(category, params.id);
+      if (!target) {
+        return category === 'actors'
+          ? { success: false, error: 'Not Found', message: 'Actor not found' }
+          : { success: true };
       }
-      return this.permissionValidator.validateDocumentPermission(user, actor, 'read');
+      return this.permissionValidator.validateDocumentPermission(user, target, 'read');
     }
 
     if (category === 'dice' && action === 'roll') {
@@ -384,38 +390,72 @@ export class SocketMessageHandler {
 
     const responseData = mockRes.getData();
 
-    // Apply permission-based data sanitization
-    if (category === 'actors' && responseData) {
-      if (Array.isArray(responseData.data)) {
-        // Search results are summaries; check each against its actor document.
-        // GMs see everything, as in PermissionValidator.filterByPermission.
-        if (!user?.isGM) {
-          const readable = responseData.data
-            .map((summary) => ({ summary, actor: game.actors.get(summary.id) }))
-            .filter(
-              ({ actor }) =>
-                actor &&
-                this.permissionValidator.validateDocumentPermission(user, actor, 'read').success
-            );
-          responseData.data = readable.map(({ summary, actor }) =>
-            this.permissionValidator.sanitizeDocumentData(user, actor, summary)
-          );
-          responseData.total = responseData.data.length;
-        }
-      } else if (responseData.data) {
-        // Sanitize single actor data
-        const actor = game.actors.get(params.id);
-        if (actor) {
-          responseData.data = this.permissionValidator.sanitizeDocumentData(
-            user,
-            actor,
-            responseData.data
-          );
-        }
+    // Search results are summaries; keep those whose document the user may
+    // read. GMs see everything, as in PermissionValidator.filterByPermission.
+    if (
+      action === 'search' &&
+      READ_CHECKED.includes(category) &&
+      Array.isArray(responseData?.data) &&
+      !user?.isGM
+    ) {
+      const readable = responseData.data
+        .map((summary) => ({
+          summary,
+          target: this.readTarget(category, summary.id, summary.owner?.id)
+        }))
+        .filter(
+          ({ target }) =>
+            target &&
+            this.permissionValidator.validateDocumentPermission(user, target, 'read').success
+        );
+      responseData.data = readable.map(({ summary, target }) =>
+        category === 'actors'
+          ? this.permissionValidator.sanitizeDocumentData(user, target, summary)
+          : summary
+      );
+      responseData.total = responseData.data.length;
+    }
+
+    // Sanitize single actor data
+    if (category === 'actors' && action === 'get' && responseData?.data) {
+      const actor = game.actors.get(params.id);
+      if (actor) {
+        responseData.data = this.permissionValidator.sanitizeDocumentData(
+          user,
+          actor,
+          responseData.data
+        );
       }
     }
 
     return responseData;
+  }
+
+  /**
+   * The document whose ownership decides whether a user may read an actor,
+   * item or scene. An item on an actor takes the actor's ownership, as
+   * Item#testUserPermission does for an embedded item; `ownerId` is the
+   * owner a search summary names.
+   * @returns {object|undefined}
+   */
+  readTarget(category, id, ownerId) {
+    switch (category) {
+      case 'actors':
+        return game.actors?.get(id);
+      case 'scenes':
+        return game.scenes?.get(id);
+      case 'items': {
+        if (ownerId) return game.actors?.get(ownerId);
+        const worldItem = game.items?.get(id);
+        if (worldItem) return worldItem;
+        for (const actor of game.actors?.values() ?? []) {
+          if (actor.items?.get(id)) return actor;
+        }
+        return undefined;
+      }
+      default:
+        return undefined;
+    }
   }
 
   /**

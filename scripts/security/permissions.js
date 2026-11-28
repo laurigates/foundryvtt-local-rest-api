@@ -61,6 +61,20 @@ export class PermissionValidator {
       };
     }
 
+    // Foundry has no `read` action: canUserModify(user, 'read') finds no entry
+    // in metadata.permissions and answers false for every non-GM (#15). Reading
+    // is an ownership level, which testUserPermission compares.
+    if (operation === 'read' && typeof document.testUserPermission === 'function') {
+      if (!document.testUserPermission(user, this.DOCUMENT_PERMISSIONS.LIMITED)) {
+        return {
+          success: false,
+          error: 'Forbidden',
+          message: `You do not have permission to read this ${document.documentName || 'document'}`
+        };
+      }
+      return { success: true };
+    }
+
     // Use FoundryVTT's built-in permission checking if available
     if (document.canUserModify && typeof document.canUserModify === 'function') {
       const canModify = document.canUserModify(user, operation);
