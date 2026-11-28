@@ -66,10 +66,6 @@ reason.
   audited from `scripts/routes/` and `bridge-server/routes/`. A leaked API key
   (ADR-0005) gives read access and dice rolls (which can post chat messages
   as the answering GM), not code execution as the GM.
-- Two unreachable leftovers sit outside this surface and are slated for
-  removal: `AuthManager.createApiUser` (`scripts/auth.js`, a `User.create`
-  nothing calls) and `scripts/http-server.js` (an older `getRoute` dispatch
-  that bypasses `validateInput`). Neither is wired to a route (#47).
 - A capability that needs browser-side code costs a module release; it cannot
   be shipped from the client side alone. That is intended.
 - Clients that need a generic scripting hook are out of scope for this module.
