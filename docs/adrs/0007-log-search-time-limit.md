@@ -59,8 +59,15 @@ Across 2000 fields, 318 ms each is over ten minutes.
   diagnostics calls, so no pool.
 - The Blob Worker was checked in Chromium through Playwright, not yet in
   Foundry's own client page. If Foundry or a host serves a
-  Content-Security-Policy without `worker-src blob:`, `createSearchWorker`
-  logs a warning and the search falls back to the calling thread, without the
-  time limit.
+  Content-Security-Policy without `worker-src blob:`, `new Worker` still
+  succeeds and the Worker fires `error` once its script is refused (checked in
+  Chromium with `worker-src 'self'`). `runLogSearch` then logs a warning and
+  matches in the calling thread, without the time limit.
+- The time limit starts when the job is posted, so Worker start-up counts
+  against it. Start-up took under 25 ms in the checks above; on a slow GM
+  machine a harmless search could come closer to the limit.
+- Each search starts its own Worker, and concurrent searches are not
+  limited. The API key is the gate (ADR-0005), and searches are rare
+  diagnostics calls.
 - A pattern that is slow only on some text can now fail with a time-out on a
   large buffer and succeed on a small one. The message says to simplify it.

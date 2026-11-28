@@ -61,6 +61,8 @@ export const WORKER_SOURCE = `self.onmessage = function (event) {
   }
 };`;
 
+// Made once and kept for the module's lifetime; revoking it after a search
+// would break the next one.
 let workerUrl = null;
 
 /**
@@ -110,8 +112,18 @@ export function runLogSearch(
       if (event.data?.error) finish(reject, new Error(event.data.error));
       else finish(resolve, event.data.indices);
     };
-    worker.onerror = (event) =>
-      finish(reject, new Error(event?.message || 'Log search worker failed'));
+    // The Worker program reports its own failures as messages, so `error`
+    // means the Worker did not start. A Content-Security-Policy without
+    // blob: workers ends up here, not in createSearchWorker: `new Worker`
+    // succeeds and the refused script fires `error` later.
+    worker.onerror = (event) => {
+      console.warn('DiagnosticsAPI | Log search runs without a time limit:', event?.message);
+      try {
+        finish(resolve, matchIndices(job));
+      } catch (error) {
+        finish(reject, error);
+      }
+    };
     worker.postMessage(job);
   });
 }
