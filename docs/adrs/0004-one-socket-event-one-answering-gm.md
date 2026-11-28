@@ -53,3 +53,14 @@ an answer:
   #5 tracks that.
 - If two GM clients qualify, the designated one answers; the bridge keeps the
   first response for a request id and ignores the rest.
+- **Permission checks run as the answering GM.** `SocketMessageHandler`
+  checks document ownership and role gates against `game.user`, which is the
+  answering client, and that is always an active Gamemaster. The checks
+  therefore return early and restrict nothing: the bridge reads every actor,
+  item, scene and log the GM can. The world API key (ADR-0005) is the only
+  gate. The per-user checks (LIMITED views, the Assistant gate on
+  diagnostics) are kept and unit-tested with a non-GM `game.user`, but no
+  deployment reaches them. The query-system path that would pass another user
+  (`handleQueryRequest`) is registered under a `CONFIG` key Foundry does not
+  read. Checking as the bridge's own world user instead would change who can
+  read what, and needs its own ADR (decided 2026-11-28, #53).

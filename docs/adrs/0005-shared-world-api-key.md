@@ -41,3 +41,6 @@ bridge.
 - Until then, treat the key as shared with every player in the world, keep the
   bridge off the public internet, and rotate the key after setup and whenever
   it has been shown on screen (`docs/deployment-production.md`).
+- **The key is the only gate.** Whoever holds it reads everything the
+  answering GM can, because the module's permission checks run as that GM
+  (ADR-0004, Consequences).
