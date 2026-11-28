@@ -317,6 +317,7 @@ export class ValidationSchemas {
       ends: false,
       nullable: false,
       branchNullable: true,
+      choices: 1,
       lookaround
     });
     const frames = [frame()];
@@ -356,7 +357,8 @@ export class ValidationSchemas {
       const quantifier = readQuantifier();
       if (quantifier) current.risky = true;
       const char = group || literal === null ? null : literal.toLowerCase();
-      const spread = quantifier ? quantifier.spread : 1;
+      // A group offers the choices its body ends with, times its own repeats
+      const spread = (quantifier ? quantifier.spread : 1) * (group?.choices ?? 1);
       const wide = spread > MAX_SAFE_REPEAT;
       const finite = wide ? 1 : spread;
       const nullable = zeroWidth || Boolean(quantifier?.optional || group?.nullable);
@@ -424,12 +426,18 @@ export class ValidationSchemas {
         const closed = frames.length > 1 ? frames.pop() : frame();
         closed.ends = closed.ends || Boolean(closed.prev?.unbounded);
         closed.nullable = closed.nullable || closed.branchNullable;
+        closed.choices = Math.max(closed.choices, closed.prev?.choices ?? 1);
         const parent = top();
         const start = i;
         // A lookaround matches no text: it is nullable and has no edges
         const edges = closed.lookaround
           ? { leads: false, ends: false, nullable: true }
-          : { leads: closed.leads, ends: closed.ends, nullable: closed.nullable };
+          : {
+              leads: closed.leads,
+              ends: closed.ends,
+              nullable: closed.nullable,
+              choices: closed.choices
+            };
         const quantifier = atom(null, edges);
         if (typeof quantifier === 'string') return quantifier;
         if (quantifier?.repeats && closed.risky) return 'has a nested quantifier or backreference';
@@ -439,6 +447,7 @@ export class ValidationSchemas {
         current.risky = true;
         current.ends = current.ends || Boolean(current.prev?.unbounded);
         current.nullable = current.nullable || current.branchNullable;
+        current.choices = Math.max(current.choices, current.prev?.choices ?? 1);
         current.prev = null;
         current.atStart = true;
         current.branchNullable = true;
