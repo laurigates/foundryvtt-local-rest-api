@@ -319,6 +319,11 @@ export class SocketMessageHandler {
     // Document-level read checks. An unknown actor is Not Found here; an
     // unknown item or scene reaches its route, which answers 404 itself.
     if (action === 'get' && params.id && READ_CHECKED.includes(category)) {
+      // Foundry shows every player the active scene, and scenes.current
+      // returns it unchecked; scenes.get answers the same for its id.
+      if (category === 'scenes' && params.id === game.scenes?.active?.id) {
+        return { success: true };
+      }
       const target = this.readTarget(category, params.id);
       if (!target) {
         return category === 'actors'
