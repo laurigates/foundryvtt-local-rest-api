@@ -486,6 +486,7 @@ export class SocketMessageHandler {
     }
     const { LIMITED, OBSERVER } = this.permissionValidator.DOCUMENT_PERMISSIONS;
     const level = this.permissionValidator.readLevel(user, target);
+    // readTarget answers the owning actor for an item on an actor
     const embedded = category === 'items' && target !== game.items?.get(id);
     return { allowed: level >= (embedded ? OBSERVER : LIMITED), full: level >= OBSERVER, target };
   }
