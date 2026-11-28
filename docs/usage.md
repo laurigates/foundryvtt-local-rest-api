@@ -176,6 +176,11 @@ Response:
 **GET** `/api/scenes/:id` - Get specific scene
 **GET** `/api/scenes?query=tavern` - Search scenes
 
+#### Limits and permissions for searches
+
+- `limit` is a whole number from 1 to 100. Numeric parameters accept only plain digits: `" 5"`, `"+5"`, `"20abc"`, `"5.9"` and `"1e9"` answer a `Validation Error`.
+- When the answering client is not a GM, actors, items and scenes the user cannot read are refused on `get` and left out of search results. An item on an actor follows the actor's ownership, and the active scene is always readable. The filter runs after `limit` is applied, so a non-GM search can return fewer than `limit` results.
+
 #### 🌍 World Information
 
 **GET** `/api/world`

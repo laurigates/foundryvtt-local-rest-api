@@ -223,6 +223,12 @@ describe('read checks through SocketMessageHandler (#50)', () => {
     expect(response.data.data.id).toBe('sceneHidden0001');
   });
 
+  test('scenes.search keeps the active scene for a non-GM', async () => {
+    game.scenes.active = game.scenes.get('sceneHidden0001');
+
+    expect(await searchIds('scenes.search')).toEqual(['sceneHidden0001', 'sceneShared0001']);
+  });
+
   test("an embedded item follows its actor's ownership, not its own", async () => {
     const item = game.actors.get('actorHidden0001').items.get('itemOnHidden001');
     item.ownership = { player1: 3 };
