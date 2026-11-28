@@ -135,7 +135,7 @@ describe('Permission Security', () => {
         const response = await socketHandler.handleMessage(request);
 
         expect(response.success).toBe(false);
-        expect(response.message).toContain('Unknown actors action: update');
+        expect(response.message).toBe('Unknown operation: actors.update');
         expect(mockActor.name).toBe('Test Actor');
       }
     });
@@ -305,7 +305,7 @@ describe('Permission Security', () => {
       const response = await socketHandler.handleMessage(request);
 
       expect(response.success).toBe(false);
-      expect(response.message).toContain('Unknown actors action: update');
+      expect(response.message).toBe('Unknown operation: actors.update');
       expect(mockActor.ownership.user123).toBe(1); // Unchanged
     });
 

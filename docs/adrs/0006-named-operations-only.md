@@ -37,10 +37,9 @@ reason.
 1. **Every operation is named.** A request names one `<category>.<action>`
    that the module registers, with its own handler and a response under
    ADR-0003's `{success, data}` contract. An unknown name is an error. It is
-   never interpreted as code. Every new operation also gets its own input
-   validator; `items.*`, `scenes.*`, `world.*` and `diagnostics.*` predate
-   this rule and still pass through `validateInput` unchecked (known debt,
-   tracked in #47).
+   never interpreted as code. Every operation also has its own input
+   validator, registered in `SocketMessageHandler.validators`; a type with
+   no entry there fails validation.
 2. **No script execution, ever.** No route, setting or debug mode evaluates
    caller-supplied JavaScript, macro source, or expressions (`eval`,
    `new Function`, dynamic `import()` of a caller-supplied URL, executing a
@@ -51,7 +50,7 @@ reason.
    own permission checks apply to the writing user. A write route here needs
    a superseding ADR first.
 4. **Adding an operation** means, in one change: the module handler in
-   `scripts/routes/`, its validator in `SocketMessageHandler.validateInput`,
+   `scripts/routes/`, its validator in `SocketMessageHandler.validators`,
    the bridge route in `bridge-server/routes/`, a test of the response shape
    (as in `tests/unit/socket-handler-bridge-shape.test.js`), and the endpoint
    in `docs/usage.md`.
