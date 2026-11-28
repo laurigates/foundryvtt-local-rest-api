@@ -119,7 +119,7 @@ curl -H "x-api-key: KEY" http://localhost:3030/api/actors
 ## Integration Updates
 
 All integration examples now correctly point to the bridge server:
-- MCP Server configuration: `FOUNDRY_URL=http://localhost:3030`
+- MCP Server configuration: `FOUNDRY_URL=http://localhost:3030` (superseded: the MCP now uses dual mode, see [usage.md](usage.md#foundryvtt-mcp-server))
 - JavaScript examples: `http://localhost:3030/api/`
 - Python examples: `http://localhost:3030/api/`
 
