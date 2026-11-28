@@ -8,6 +8,7 @@
 | [0004](0004-one-socket-event-one-answering-gm.md) | One socket event, one answering Gamemaster, a logged-in bridge | Accepted | architecture |
 | [0005](0005-shared-world-api-key.md) | One world-scope API key, validated by the module | Accepted | authentication |
 | [0006](0006-named-operations-only.md) | Named operations only — no script execution, read-only apart from dice | Accepted | api-design |
+| [0007](0007-log-search-time-limit.md) | Log search runs in a Worker with a time limit | Accepted | api-design |
 
 ADRs use the frontmatter fields `date`, `status`, `domain`, and optionally
 `supersedes`, `superseded-by`, `extends` and `related`. Numbering starts at
