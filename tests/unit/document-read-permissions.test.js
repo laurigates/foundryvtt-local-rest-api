@@ -88,6 +88,23 @@ describe('read checks through SocketMessageHandler (#50)', () => {
       ownership: { default: 0 },
       items: new Map()
     });
+    const limitedActor = foundryDocument({
+      id: 'actorLimited001',
+      name: 'Glimpsed',
+      type: 'npc',
+      documentName: 'Actor',
+      ownership: { player1: 1 },
+      items: new Map()
+    });
+    limitedActor.items.set(
+      'itemOnLimited01',
+      foundryDocument({
+        id: 'itemOnLimited01',
+        name: 'Dagger',
+        type: 'weapon',
+        documentName: 'Item'
+      })
+    );
     readableActor.items.set(
       'itemOnMine00001',
       foundryDocument({ id: 'itemOnMine00001', name: 'Rope', type: 'loot', documentName: 'Item' })
@@ -106,7 +123,8 @@ describe('read checks through SocketMessageHandler (#50)', () => {
       user: player,
       actors: new Map([
         [readableActor.id, readableActor],
-        [hiddenActor.id, hiddenActor]
+        [hiddenActor.id, hiddenActor],
+        [limitedActor.id, limitedActor]
       ]),
       items: new Map([
         [
@@ -117,6 +135,17 @@ describe('read checks through SocketMessageHandler (#50)', () => {
             type: 'consumable',
             documentName: 'Item',
             ownership: { default: 1 }
+          })
+        ],
+        [
+          'worldObserved01',
+          foundryDocument({
+            id: 'worldObserved01',
+            name: 'Lantern',
+            type: 'equipment',
+            documentName: 'Item',
+            ownership: { default: 2 },
+            system: { rarity: 'common' }
           })
         ],
         [
@@ -132,7 +161,8 @@ describe('read checks through SocketMessageHandler (#50)', () => {
       ]),
       scenes: new Map([
         ['sceneShared0001', scene('sceneShared0001', 'Tavern', { default: 2 })],
-        ['sceneHidden0001', scene('sceneHidden0001', 'Lair', { default: 0 })]
+        ['sceneHidden0001', scene('sceneHidden0001', 'Lair', { default: 0 })],
+        ['sceneLimited001', scene('sceneLimited001', 'Road', { default: 1 })]
       ]),
       settings: { get: jest.fn().mockReturnValue(false) }
     };
@@ -158,7 +188,7 @@ describe('read checks through SocketMessageHandler (#50)', () => {
   });
 
   test('actors.search lists the actors a non-GM may read (#15)', async () => {
-    expect(await searchIds('actors.search')).toEqual(['actorMine000001']);
+    expect(await searchIds('actors.search')).toEqual(['actorLimited001', 'actorMine000001']);
   });
 
   describe('items.get', () => {
@@ -187,12 +217,16 @@ describe('read checks through SocketMessageHandler (#50)', () => {
   });
 
   test('items.search lists the world and embedded items a non-GM may read', async () => {
-    expect(await searchIds('items.search')).toEqual(['itemOnMine00001', 'worldShared0001']);
+    expect(await searchIds('items.search')).toEqual([
+      'itemOnMine00001',
+      'worldObserved01',
+      'worldShared0001'
+    ]);
   });
 
   test('items.search lists every item for a GM', async () => {
     game.user = gm;
-    expect(await searchIds('items.search')).toHaveLength(4);
+    expect(await searchIds('items.search')).toHaveLength(6);
   });
 
   test.each([
@@ -206,12 +240,16 @@ describe('read checks through SocketMessageHandler (#50)', () => {
   });
 
   test('scenes.search lists the scenes a non-GM may read', async () => {
-    expect(await searchIds('scenes.search')).toEqual(['sceneShared0001']);
+    expect(await searchIds('scenes.search')).toEqual(['sceneLimited001', 'sceneShared0001']);
   });
 
   test('scenes.search lists every scene for a GM', async () => {
     game.user = gm;
-    expect(await searchIds('scenes.search')).toEqual(['sceneHidden0001', 'sceneShared0001']);
+    expect(await searchIds('scenes.search')).toEqual([
+      'sceneHidden0001',
+      'sceneLimited001',
+      'sceneShared0001'
+    ]);
   });
 
   test('scenes.get answers the active scene to a non-GM, as scenes.current does', async () => {
@@ -226,7 +264,11 @@ describe('read checks through SocketMessageHandler (#50)', () => {
   test('scenes.search keeps the active scene for a non-GM', async () => {
     game.scenes.active = game.scenes.get('sceneHidden0001');
 
-    expect(await searchIds('scenes.search')).toEqual(['sceneHidden0001', 'sceneShared0001']);
+    expect(await searchIds('scenes.search')).toEqual([
+      'sceneHidden0001',
+      'sceneLimited001',
+      'sceneShared0001'
+    ]);
   });
 
   test("an embedded item follows its actor's ownership, not its own", async () => {
@@ -249,6 +291,69 @@ describe('read checks through SocketMessageHandler (#50)', () => {
     );
 
     expect(await searchIds('items.search')).toEqual([]);
+  });
+
+  describe('what a LIMITED reader gets', () => {
+    const LIMITED_ITEM = ['id', 'img', 'name', 'type'];
+    const LIMITED_SCENE = ['active', 'id', 'img', 'name', 'navName', 'navigation', 'thumb'];
+    const keys = (data) => Object.keys(data).sort();
+
+    test('a LIMITED world item answers id, name, type and img only', async () => {
+      const response = await get('items.get', 'worldShared0001');
+
+      expect(response.success).toBe(true);
+      expect(keys(response.data.data)).toEqual(LIMITED_ITEM);
+    });
+
+    test('an OBSERVER world item answers in full', async () => {
+      const response = await get('items.get', 'worldObserved01');
+
+      expect(response.data.data.rarity).toBe('common');
+    });
+
+    test('an item on a LIMITED actor is refused, since limited sheets hide inventory', async () => {
+      const response = await get('items.get', 'itemOnLimited01');
+
+      expect(response.success).toBe(false);
+      expect(response.error).toBe('Forbidden');
+    });
+
+    test('LIMITED item search hits carry the limited fields only', async () => {
+      const response = await handler.handleMessage(bridgeRequest('items.search'));
+      const potion = response.data.data.find((entry) => entry.id === 'worldShared0001');
+      const lantern = response.data.data.find((entry) => entry.id === 'worldObserved01');
+
+      expect(keys(potion)).toEqual(LIMITED_ITEM);
+      expect(lantern.rarity).toBe('common');
+    });
+
+    test('a LIMITED scene answers its navigation fields only', async () => {
+      const response = await get('scenes.get', 'sceneLimited001');
+
+      expect(response.success).toBe(true);
+      expect(keys(response.data.data)).toEqual(LIMITED_SCENE);
+    });
+
+    test('LIMITED scene search hits carry the navigation fields only', async () => {
+      const response = await handler.handleMessage(bridgeRequest('scenes.search'));
+      const road = response.data.data.find((entry) => entry.id === 'sceneLimited001');
+
+      expect(keys(road)).toEqual(LIMITED_SCENE);
+    });
+
+    test('an OBSERVER scene and the active scene answer in full', async () => {
+      game.scenes.active = game.scenes.get('sceneHidden0001');
+
+      expect((await get('scenes.get', 'sceneShared0001')).data.data).toHaveProperty('dimensions');
+      expect((await get('scenes.get', 'sceneHidden0001')).data.data).toHaveProperty('dimensions');
+    });
+
+    test('a GM gets full payloads', async () => {
+      game.user = gm;
+
+      expect(keys((await get('items.get', 'worldShared0001')).data.data)).not.toEqual(LIMITED_ITEM);
+      expect((await get('scenes.get', 'sceneLimited001')).data.data).toHaveProperty('dimensions');
+    });
   });
 
   test('a missing id still reaches the route, which answers 404', async () => {

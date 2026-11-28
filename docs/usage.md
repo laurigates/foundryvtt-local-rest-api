@@ -179,7 +179,16 @@ Response:
 #### Limits and permissions for searches
 
 - `limit` is a whole number from 1 to 100. Numeric parameters accept only plain digits: `" 5"`, `"+5"`, `"20abc"`, `"5.9"` and `"1e9"` answer a `Validation Error`.
-- When the answering client is not a GM, actors, items and scenes the user cannot read are refused on `get` and left out of search results. An item on an actor follows the actor's ownership, and the active scene is always readable. The filter runs after `limit` is applied, so a non-GM search can return fewer than `limit` results.
+- When the answering client is not a GM, actors, items and scenes the user cannot read are refused on `get` and left out of search results. The filter runs after `limit` is applied, so a non-GM search can return fewer than `limit` results.
+- What a non-GM reads depends on their ownership level:
+
+  | Document | LIMITED | OBSERVER or OWNER |
+  |---|---|---|
+  | Actor | Reduced fields (as before) | Full; `ownership` only for owners |
+  | World item | `id`, `name`, `type`, `img` | Full |
+  | Item on an actor | Refused (needs OBSERVER on the actor) | Full |
+  | Scene | `id`, `name`, `navName`, `img`, `thumb`, `active`, `navigation` | Full |
+  | Active scene | Full, at any level | Full |
 
 #### 🌍 World Information
 

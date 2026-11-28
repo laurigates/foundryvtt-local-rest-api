@@ -105,6 +105,22 @@ export class PermissionValidator {
   }
 
   /**
+   * The highest ownership level a user holds on a document: Foundry's
+   * testUserPermission where the document has it, else the ownership map.
+   * @returns {number} a DOCUMENT_PERMISSIONS level
+   */
+  readLevel(user, document) {
+    if (user?.isGM) return this.DOCUMENT_PERMISSIONS.OWNER;
+    if (typeof document.testUserPermission === 'function') {
+      const { OWNER, OBSERVER, LIMITED, NONE } = this.DOCUMENT_PERMISSIONS;
+      return (
+        [OWNER, OBSERVER, LIMITED].find((level) => document.testUserPermission(user, level)) ?? NONE
+      );
+    }
+    return this.getDocumentPermissionLevel(user, document);
+  }
+
+  /**
    * Get the permission level a user has for a document
    * @param {Object} user - The user
    * @param {Object} document - The document
