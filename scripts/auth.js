@@ -279,41 +279,4 @@ export class AuthManager {
 
     console.log(`Foundry Local REST API | Authentication manager initialized (v13 mode)`);
   }
-
-  /**
-   * Create a dedicated API user (inspired by Planeshift pattern)
-   * @param {string} name - Name for the API user
-   * @returns {Promise<Object>} Created user and API key
-   */
-  async createApiUser(name = 'API User') {
-    if (!game.user.isGM) {
-      throw new Error('Only GMs can create API users');
-    }
-
-    // Create a new user with Player role
-    const userData = {
-      name: `${name} (API)`,
-      role: 1, // Player role
-      password: this.generateApiKey(16), // Random password
-      flags: {
-        'foundryvtt-local-rest-api': {
-          isApiUser: true,
-          created: Date.now()
-        }
-      }
-    };
-
-    const user = await User.create(userData);
-
-    // Generate API key for this user
-    const apiKey = await this.generateUserApiKey(user);
-
-    console.log(`Foundry Local REST API | Created dedicated API user: ${user.name}`);
-
-    return {
-      user,
-      apiKey,
-      instructions: 'Use this API key with the userId parameter in your requests'
-    };
-  }
 }
