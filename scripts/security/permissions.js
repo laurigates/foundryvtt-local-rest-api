@@ -151,9 +151,6 @@ export class PermissionValidator {
     const systemPermissions = {
       'world.info': this.USER_ROLES.PLAYER,
       'scenes.current': this.USER_ROLES.PLAYER,
-      'scenes.list': this.USER_ROLES.TRUSTED,
-      'scenes.modify': this.USER_ROLES.ASSISTANT,
-      'system.settings': this.USER_ROLES.GAMEMASTER,
       // search and errors return the same log entries as logs, stacks included
       'diagnostics.logs': this.USER_ROLES.ASSISTANT,
       'diagnostics.search': this.USER_ROLES.ASSISTANT,
