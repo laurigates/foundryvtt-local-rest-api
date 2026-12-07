@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.1](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.0...v2.3.1) (2026-12-06)
+
+
+### Miscellaneous
+
+* **deps:** update babel monorepo to ^7.29.6 ([#61](https://github.com/laurigates/foundryvtt-local-rest-api/issues/61)) ([d6d2dc4](https://github.com/laurigates/foundryvtt-local-rest-api/commit/d6d2dc4e5dd359d7d80b3267292f3b50eb962028))
+
 ## [2.3.0](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.2.0...v2.3.0) (2026-11-28)
 
 
