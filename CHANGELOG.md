@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.2](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.1...v2.3.2) (2026-12-09)
+
+
+### Miscellaneous
+
+* **claude:** reconcile Claude Code config with the repo baseline ([#63](https://github.com/laurigates/foundryvtt-local-rest-api/issues/63)) ([d7dab37](https://github.com/laurigates/foundryvtt-local-rest-api/commit/d7dab37d1dc1d6ba71e5810545eac75dc1d15113))
+
 ## [2.3.1](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.0...v2.3.1) (2026-12-06)
 
 
