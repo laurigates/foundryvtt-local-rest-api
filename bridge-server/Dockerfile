@@ -1,5 +1,5 @@
 # Node 24 is Active LTS (EOL 2028-04-30); CI tests 22.x and 24.x.
-FROM node:24-alpine AS deps
+FROM node:24.24.0-alpine AS deps
 
 WORKDIR /app
 
@@ -8,7 +8,7 @@ COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev
 
-FROM node:24-alpine
+FROM node:24.24.0-alpine
 
 LABEL org.opencontainers.image.source="https://github.com/laurigates/foundryvtt-local-rest-api" \
       org.opencontainers.image.description="Local REST API bridge server for FoundryVTT" \
