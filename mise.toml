@@ -1,5 +1,5 @@
 [tools]
-node = "22"
+node = "v22.24.0"
 just = "latest"
 "pipx:pre-commit" = "latest"
 "aqua:gitleaks/gitleaks" = "latest"
