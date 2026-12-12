@@ -39,7 +39,7 @@
   "devDependencies": {
     "@babel/core": "^7.29.6",
     "@babel/preset-env": "^7.28.3",
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@eslint/js": "^9.39.5",
     "@testing-library/dom": "^9.3.0",
     "babel-jest": "^30.0.5",
