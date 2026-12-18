@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.3.3](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.2...v2.3.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([#66](https://github.com/laurigates/foundryvtt-local-rest-api/issues/66)) ([714e42e](https://github.com/laurigates/foundryvtt-local-rest-api/commit/714e42e5415786cb540adb66c876aea6d43d4221))
+
+
+### Miscellaneous
+
+* **claude:** reconcile Claude Code config with the repo baseline ([#67](https://github.com/laurigates/foundryvtt-local-rest-api/issues/67)) ([51eb5df](https://github.com/laurigates/foundryvtt-local-rest-api/commit/51eb5df58bffc37c551b253c647e79a95405bd89))
+* **deps:** pin node.js ([#57](https://github.com/laurigates/foundryvtt-local-rest-api/issues/57)) ([f5625dd](https://github.com/laurigates/foundryvtt-local-rest-api/commit/f5625dd5368afa16952c328e66d1dc43d4e52ebe))
+
 ## [2.3.2](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.1...v2.3.2) (2026-12-09)
 
 
