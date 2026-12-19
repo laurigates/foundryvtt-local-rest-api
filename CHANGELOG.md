@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.4](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.3...v2.3.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** pin dependencies ([#58](https://github.com/laurigates/foundryvtt-local-rest-api/issues/58)) ([f58671c](https://github.com/laurigates/foundryvtt-local-rest-api/commit/f58671c51e3fd6f7c0790fca23fec2a7d9fc9d58))
+
 ## [2.3.3](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.2...v2.3.3) (2026-12-18)
 
 
