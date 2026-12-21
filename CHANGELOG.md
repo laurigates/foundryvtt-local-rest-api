@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.5](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.4...v2.3.5) (2026-12-20)
+
+
+### Miscellaneous
+
+* **deps:** update all non-major dependencies ([#70](https://github.com/laurigates/foundryvtt-local-rest-api/issues/70)) ([be3211a](https://github.com/laurigates/foundryvtt-local-rest-api/commit/be3211a19ab3fd006b4b6856fc6ebfcd261fc812))
+* **deps:** update dependency babel-jest to v30.5.2 ([#74](https://github.com/laurigates/foundryvtt-local-rest-api/issues/74)) ([93180cd](https://github.com/laurigates/foundryvtt-local-rest-api/commit/93180cde2eb292f48bca382598b4a03a4eeb8806))
+
 ## [2.3.4](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.3...v2.3.4) (2026-12-19)
 
 
