@@ -46,47 +46,23 @@ export class SocketMessageHandler {
   }
 
   /**
-   * Set the API key for authentication
+   * Set the public half of the API key (see auth.js)
    */
-  setApiKey(apiKey) {
-    this.authManager.setApiKey(apiKey);
+  setVerifier(verifier) {
+    this.authManager.setVerifier(verifier);
   }
 
   /**
    * Handle incoming socket messages with enhanced security
+   *
+   * @param {object} data        The message; everything but `status` must be signed
+   * @param {string} [senderId]  The sending user, as reported by Foundry's server
    */
-  async handleMessage(data) {
-    // Support both formats from bridge server
-    const {
-      type,
-      endpoint, // Bridge server may send endpoint instead of type
-      requestId,
-      auth,
-      params = {},
-      query = {}, // Bridge server sends query separately
-      body = {}
-    } = data;
-
-    // Map endpoint to type if needed
-    let messageType = type;
-    if (!messageType && endpoint) {
-      messageType = this.mapEndpointToType(endpoint, params);
-    }
-
-    // Merge query into params for compatibility. Destructuring defaults apply
-    // only to undefined, so a message with `params: null` (or another
-    // non-object) reached `params.query` and threw outside the try below.
-    const safeParams = params && typeof params === 'object' ? params : {};
-    const mergedParams = { ...safeParams, query: { ...safeParams.query, ...query } };
-
+  async handleMessage(data, senderId) {
+    const requestId = data?.requestId;
     try {
-      // Validate request format
-      if (!messageType || !requestId) {
-        return this.createErrorResponse(requestId, 'Invalid Request', 'Missing type or requestId');
-      }
-
-      // Handle status endpoint (no auth required)
-      if (messageType === 'status') {
+      // Status needs no key
+      if (data?.type === 'status' && requestId) {
         return this.createSuccessResponse(requestId, {
           status: 'ok',
           module: 'foundryvtt-local-rest-api',
@@ -99,39 +75,19 @@ export class SocketMessageHandler {
         });
       }
 
-      // Requests run with the permissions of the GM whose client answers
-      const user = game.user;
-
-      // Authenticate request
-      if (!this.authenticate(auth, user)) {
-        this.logRequest(messageType, false, user);
-        return this.createErrorResponse(requestId, 'Unauthorized', 'Valid API key required');
-      }
-
-      // Validate input based on message type
-      const validation = await this.validateInput(messageType, mergedParams, body);
-      if (!validation.valid) {
+      const request = await this.authenticate(data, senderId);
+      if (!request) {
+        this.logRequest(data?.type, false, game.user);
         return this.createErrorResponse(
           requestId,
-          'Validation Error',
-          validation.errors.join(', ')
+          'Unauthorized',
+          data?.auth?.apiKey
+            ? 'This module needs a bridge server that signs its requests; update the bridge to the same version as the module'
+            : 'Valid API key required'
         );
       }
 
-      // Check permissions for the operation
-      const permissionCheck = await this.checkPermissions(messageType, validation.data, user);
-      if (!permissionCheck.success) {
-        this.logRequest(messageType, false, user, 'Permission denied');
-        return this.createErrorResponse(requestId, permissionCheck.error, permissionCheck.message);
-      }
-
-      this.logRequest(messageType, true, user);
-
-      // Route message to appropriate handler with validated data. For dice the
-      // validated (sanitised) body replaces the raw one.
-      const routedBody = messageType === 'dice.roll' ? validation.data : body;
-      const result = await this.routeMessage(messageType, validation.data, routedBody, user);
-      return this.createSuccessResponse(requestId, result);
+      return await this.handleRequest(request);
     } catch (error) {
       if (error.code === 'Validation Error') {
         return this.createErrorResponse(requestId, 'Validation Error', error.message);
@@ -139,6 +95,61 @@ export class SocketMessageHandler {
       console.error('Foundry Local REST API | Error handling socket message:', error);
       return this.createErrorResponse(requestId, 'Internal Server Error', error.message);
     }
+  }
+
+  /**
+   * Run an authenticated request.
+   */
+  async handleRequest(data) {
+    // Support both formats from bridge server
+    const {
+      type,
+      endpoint, // Bridge server may send endpoint instead of type
+      requestId,
+      params = {},
+      query = {}, // Bridge server sends query separately
+      body = {}
+    } = data;
+
+    // Map endpoint to type if needed
+    let messageType = type;
+    if (!messageType && endpoint) {
+      messageType = this.mapEndpointToType(endpoint, params);
+    }
+
+    // Merge query into params for compatibility. Destructuring defaults apply
+    // only to undefined, so guard against `params: null` (or another
+    // non-object) as well.
+    const safeParams = params && typeof params === 'object' ? params : {};
+    const mergedParams = { ...safeParams, query: { ...safeParams.query, ...query } };
+
+    if (!messageType || !requestId) {
+      return this.createErrorResponse(requestId, 'Invalid Request', 'Missing type or requestId');
+    }
+
+    // Requests run with the permissions of the GM whose client answers
+    const user = game.user;
+
+    // Validate input based on message type
+    const validation = await this.validateInput(messageType, mergedParams, body);
+    if (!validation.valid) {
+      return this.createErrorResponse(requestId, 'Validation Error', validation.errors.join(', '));
+    }
+
+    // Check permissions for the operation
+    const permissionCheck = await this.checkPermissions(messageType, validation.data, user);
+    if (!permissionCheck.success) {
+      this.logRequest(messageType, false, user, 'Permission denied');
+      return this.createErrorResponse(requestId, permissionCheck.error, permissionCheck.message);
+    }
+
+    this.logRequest(messageType, true, user);
+
+    // Route message to appropriate handler with validated data. For dice the
+    // validated (sanitised) body replaces the raw one.
+    const routedBody = messageType === 'dice.roll' ? validation.data : body;
+    const result = await this.routeMessage(messageType, validation.data, routedBody, user);
+    return this.createSuccessResponse(requestId, result);
   }
 
   /**
@@ -167,24 +178,11 @@ export class SocketMessageHandler {
   }
 
   /**
-   * Authenticate socket message with user context
+   * Check a message's signature.
+   * @returns {Promise<object|null>} The request it carries, or null when refused
    */
-  authenticate(auth, user) {
-    if (!auth || !auth.apiKey) {
-      return false;
-    }
-
-    // For v13, check if this is a user-specific API key
-    if (auth.userId && user) {
-      // Validate user-specific key (stored in user flags in v13)
-      const userKey = user.getFlag('foundryvtt-local-rest-api', 'apiKey');
-      if (userKey) {
-        return this.authManager.validateApiKey(auth.apiKey, userKey);
-      }
-    }
-
-    // Fall back to global API key
-    return this.authManager.validateApiKey(auth.apiKey);
+  async authenticate(message, senderId) {
+    return this.authManager.openRequest(message, senderId);
   }
 
   /**

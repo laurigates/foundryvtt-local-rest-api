@@ -60,6 +60,7 @@ class BridgeServer {
       // Initialize socket client with authentication
       this.socketClient = new FoundrySocketClient({
         foundryUrl: this.foundryUrl,
+        apiKey: this.apiKey,
         requestTimeout: this.requestTimeout,
         namespace: process.env.FOUNDRY_NAMESPACE || 'module.foundryvtt-local-rest-api',
         username: process.env.FOUNDRY_USERNAME,
@@ -83,7 +84,6 @@ class BridgeServer {
       this.server = this.app.listen(this.port, () => {
         console.log(`[BridgeServer] ✅ Bridge server running on http://localhost:${this.port}`);
         console.log(`[BridgeServer] ✅ Connected to FoundryVTT at ${this.foundryUrl}`);
-        console.log(`[BridgeServer] 🔑 API Key: ${this.authManager.getCurrentApiKey()}`);
         console.log('[BridgeServer] Ready to forward requests to FoundryVTT module');
       });
 

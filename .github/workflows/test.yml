@@ -190,23 +190,22 @@ jobs:
         run: npm ci
       
       - name: Run ESLint
-        run: npx eslint scripts bridge-server
+        run: npx eslint scripts bridge-server tests
 
       - name: Check formatting (Biome)
         run: npm run format:check
 
   # osv-scanner over both package-lock.json files. Reports advisories in the job
-  # summary and as annotations, and does not fail the build while advisories
-  # from before this job existed remain (fail-on-high is off). On a PR it runs
-  # only when a lockfile changed. Replaces `npm audit` with continue-on-error,
-  # which could never fail.
+  # summary and as annotations, and fails on CVSS 7.0 or higher. On a PR it runs
+  # only when a lockfile changed. Lower scores do not fail: glob and minimatch
+  # (dev only, through Jest) have moderate ones with no fix in Jest 30.5.2.
   security:
     name: Dependency Audit
     uses: laurigates/.github/.github/workflows/reusable-security-deps.yml@main
     permissions:
       contents: read
     with:
-      fail-on-high: false
+      fail-on-high: true
 
   build:
     name: Build Module

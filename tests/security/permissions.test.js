@@ -79,7 +79,7 @@ describe('Permission Security', () => {
 
     // Initialize socket handler
     socketHandler = new SocketMessageHandler();
-    socketHandler.setApiKey('test-api-key');
+    socketHandler.authenticate = async (message) => message;
   });
 
   describe('Actor Permission Checks', () => {
@@ -286,27 +286,33 @@ describe('Permission Security', () => {
   });
 
   describe('Permission Bypass Attempts', () => {
-    test('should prevent permission escalation through API', async () => {
-      // Attempt to modify actor permissions directly
+    test('should ignore ownership and role claims carried in the request', async () => {
+      // The API has no write route to escalate through, so the attempt is a
+      // read that claims rights the user lacks. The check must use the stored
+      // ownership and the real user, not the request.
+      const claims = { ownership: { user123: 3 }, role: 4, isGM: true };
       const request = {
-        type: 'actors.update',
+        type: 'actors.get',
         requestId: 'req123',
-        auth: { apiKey: 'test-api-key' },
-        params: { id: 'actor123' },
-        body: {
-          ownership: {
-            user123: 3 // Try to give self owner permission
-          }
-        }
+        auth: { apiKey: 'test-api-key', ...claims },
+        params: { id: 'actor123', ...claims },
+        body: claims
       };
 
-      mockActor.ownership.user123 = 1; // Limited permission
+      mockActor.ownership.user123 = 0; // None
 
-      const response = await socketHandler.handleMessage(request);
+      const denied = await socketHandler.handleMessage(request);
 
-      expect(response.success).toBe(false);
-      expect(response.message).toBe('Unknown operation: actors.update');
-      expect(mockActor.ownership.user123).toBe(1); // Unchanged
+      expect(denied.success).toBe(false);
+      expect(denied.error).toBe('Forbidden');
+      expect(denied.data).toBeUndefined();
+      expect(mockActor.testUserPermission).toHaveBeenCalledWith(mockUser, expect.any(Number));
+      expect(mockActor.ownership.user123).toBe(0); // Unchanged
+
+      // Control: the same request succeeds once the stored ownership allows it
+      mockActor.ownership.user123 = 2; // Observer
+      const allowed = await socketHandler.handleMessage(request);
+      expect(allowed.success).toBe(true);
     });
 
     test('should validate permission checks are not bypassed', async () => {
@@ -333,13 +339,8 @@ describe('Permission Security', () => {
 
   describe('User Role Validation', () => {
     test('should enforce role hierarchy', async () => {
-      const roles = {
-        0: 'None',
-        1: 'Player',
-        2: 'Trusted',
-        3: 'Assistant',
-        4: 'GameMaster'
-      };
+      // None, Player, Trusted, Assistant, GameMaster
+      const levels = [0, 1, 2, 3, 4];
 
       // This test is about role gating, not world formatting, so stub the
       // route rather than mocking every collection formatWorldInfo reads.
@@ -348,9 +349,9 @@ describe('Permission Security', () => {
         .mockImplementation((req, res) => res.json({ success: true, data: { id: 'test-world' } }));
 
       // Test each role level
-      for (const [level, name] of Object.entries(roles)) {
-        mockUser.role = parseInt(level);
-        mockUser.isGM = level === '4';
+      for (const level of levels) {
+        mockUser.role = level;
+        mockUser.isGM = level === 4;
 
         const request = {
           type: 'world.info',
@@ -360,7 +361,7 @@ describe('Permission Security', () => {
 
         const response = await socketHandler.handleMessage(request);
 
-        if (level === '0') {
+        if (level === 0) {
           // world.info requires the Player role
           expect(response.success).toBe(false);
           expect(response.error).toBe('Forbidden');

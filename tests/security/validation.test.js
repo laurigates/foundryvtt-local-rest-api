@@ -4,12 +4,10 @@
  */
 
 import { SocketMessageHandler } from '../../scripts/socket-handler.js';
-import { ValidationSchemas } from '../../scripts/validation/schemas.js';
 
 describe('Input Validation Security', () => {
   let socketHandler;
   let mockGame;
-  let validationSchemas;
   let consoleErrorSpy;
 
   beforeEach(() => {
@@ -31,8 +29,7 @@ describe('Input Validation Security', () => {
 
     // Initialize handlers
     socketHandler = new SocketMessageHandler();
-    socketHandler.setApiKey('test-api-key');
-    validationSchemas = new ValidationSchemas();
+    socketHandler.authenticate = async (message) => message;
   });
 
   describe('SQL Injection Prevention', () => {

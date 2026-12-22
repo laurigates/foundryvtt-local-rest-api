@@ -10,7 +10,7 @@ What you deploy:
 | Part | Where it runs | How it ships |
 |---|---|---|
 | Module (`scripts/`, `lang/`, `templates/`) | Inside Foundry, in each browser client | Foundry installs it from the manifest URL |
-| Bridge (`bridge-server/`) | A Node process or container that can reach Foundry | Built from this repository |
+| Bridge (`bridge-server/`) | A Node process or container that can reach Foundry | Image `ghcr.io/laurigates/foundryvtt-local-rest-api-bridge`, one tag per release |
 
 The architecture and its constraints are in [ADR-0001](adrs/0001-module-plus-node-bridge.md)
 and [ADR-0004](adrs/0004-one-socket-event-one-answering-gm.md).
@@ -45,9 +45,9 @@ In the world, as a Gamemaster:
 2. **Game Settings → Configure Settings → Foundry Local REST API**: turn on
    **Enable REST API** (setting `enable-api`). Leave **Log API Requests** off
    unless you are debugging.
-3. Open **API Configuration** from the same page. On the first load with no
-   key, the module generates one; copy it from here. Treat this first key as
-   disposable (see "Security caveats").
+3. Open **API Configuration** from the same page, over HTTPS or on
+   `localhost`. Generate an API key and copy it: it is shown once and only its
+   public half is stored ([ADR-0008](adrs/0008-signed-requests-public-verifier.md)).
 
 ## 3. Create the bridge's world user
 
@@ -69,7 +69,7 @@ browser console) can go in `FOUNDRY_USER_ID` to skip the name lookup at login.
 
 The bridge runs no module code. Each request is answered by the designated
 active Gamemaster's browser, so **a GM must be logged in through a browser
-with the world open** for the API to answer. With no GM connected, requests
+with the world open**, over HTTPS or on `localhost`, for the API to answer. With no GM connected, requests
 time out after `REQUEST_TIMEOUT` milliseconds: 5000 unless set
 (`bridge-server/server.js`); the example below sets 10000.
 
@@ -87,9 +87,9 @@ named `foundry` that listens on 30000:
 ```yaml
 services:
   rest-bridge:
-    # No published image yet: build bridge-server/ from a release tag.
-    build:
-      context: https://github.com/laurigates/foundryvtt-local-rest-api.git#vX.Y.Z:bridge-server
+    # Same release as the module. Published for releases after 2.3.5
+    # (linux/amd64 and linux/arm64).
+    image: ghcr.io/laurigates/foundryvtt-local-rest-api-bridge:X.Y.Z
     restart: unless-stopped
     depends_on:
       - foundry
@@ -120,7 +120,7 @@ the MCP) runs on another machine, and then:
 
 - serve it over TLS on its own hostname or path,
 - restrict it by source address or put it behind the proxy's own
-  authentication, since the API key is not secret from players (below),
+  authentication: the key opens everything a Gamemaster can read,
 - forward `Authorization` and `x-api-key` headers unchanged.
 
 ### v14 notes
@@ -181,14 +181,16 @@ shape (foundryvtt-mcp#310, ADR-0003).
 
 From #5; read them before exposing the bridge anywhere:
 
-- **Players can read the API key.** It is a world-scope setting, and world
-  settings are sent to every client, so anyone in the world can read it from
-  the browser console. The module also prints a newly generated key in a
-  notification and in `console.log`. Treat the key as known to every player.
-- **Rotate the key after setup.** Regenerate it in **API Configuration** once
-  the bridge works, with no players connected, then update the bridge's
-  `API_KEY` and restart it. The module and the bridge must hold the same key.
-  Rotate again whenever the key has been on screen or in a log.
+- **Keys from releases before 3.0 were readable by every player.** After
+  updating both the module and the bridge, regenerate the key in **API
+  Configuration**, then update the bridge's `API_KEY`, the MCP's
+  `FOUNDRY_API_KEY`, and restart both. Rotating before the update does not
+  help: the new key leaks the same way.
+- **The answering Gamemaster's browser needs HTTPS or `localhost`.** Without
+  it the browser cannot check signatures and every request is refused. An
+  unattended Chrome on the internal address can be started with
+  `--unsafely-treat-insecure-origin-as-secure=http://foundry:30000` and its own
+  `--user-data-dir`; the headless shell build ignores the flag.
 - **A failed bridge login looks like a timeout.** If the bridge's Foundry
   login fails it falls back to an anonymous socket, which receives nothing;
   every request then times out. Check the bridge log for the login result
@@ -198,6 +200,7 @@ From #5; read them before exposing the bridge anywhere:
 
 - **Module:** Foundry's **Update** button reads the manifest URL and installs
   the latest release.
-- **Bridge:** change the tag in the build context and rebuild
-  (`docker compose build rest-bridge && docker compose up -d rest-bridge`).
-  Keep the bridge and module on the same release.
+- **Bridge:** change the image tag, then
+  `docker compose pull rest-bridge && docker compose up -d rest-bridge`.
+  Keep the bridge and module on the same release. 3.0 and 2.x do not work
+  together: update both at once.

@@ -1,282 +1,112 @@
 /**
- * Authentication manager for the Foundry Local REST API v13
- * Handles API key generation and validation with per-user support
+ * API key handling on the module side (ADR-0008).
+ *
+ * Everything the module stores or receives is visible to players: world
+ * settings are sent to every client, and Foundry relays the bridge's socket
+ * messages to every client. So the key itself is neither stored nor received.
+ * The API key is the seed of an Ed25519 key pair: the bridge signs each
+ * request with it, and the module keeps only the public half (the verifier).
+ *
+ * `bridge-server/lib/request-signer.js` holds the signing half. Both derive
+ * the seed the same way; a shared test vector guards that.
+ *
+ * Needs `crypto.subtle`, which browsers offer only in a secure context (HTTPS
+ * or localhost).
  */
+
+const SEED_CONTEXT = 'foundryvtt-local-rest-api/request-signing/v1:';
+
+/** PKCS#8 wrapping of a raw 32-byte Ed25519 seed (RFC 8410). */
+const PKCS8_ED25519_PREFIX = Uint8Array.from([
+  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20
+]);
+
+function toBase64Url(bytes) {
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=/g, '');
+}
+
+function fromBase64Url(text) {
+  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+/** Whether this page can derive verifiers and check signatures. */
+export function canVerifyRequests() {
+  return Boolean(globalThis.crypto?.subtle);
+}
 
 export class AuthManager {
   constructor() {
-    this.globalApiKey = null;
-    this.userKeys = new Map(); // Cache for user-specific keys
+    this.verifier = '';
+    this.publicKey = null; // imported lazily from this.verifier
   }
 
   /**
-   * Generate a secure API key
-   * @param {number} length - Key length in bytes (default 32)
-   * @returns {string} Generated API key
+   * Generate a random API key (256 bits by default), URL-safe base64.
    */
   generateApiKey(length = 32) {
-    // Generate a cryptographically secure random string
-    const array = new Uint8Array(length);
-    crypto.getRandomValues(array);
-
-    // Convert to base64 and make URL-safe
-    const apiKey = btoa(String.fromCharCode.apply(null, array))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=/g, '');
-
-    return apiKey;
+    return toBase64Url(crypto.getRandomValues(new Uint8Array(length)));
   }
 
   /**
-   * Generate and store a user-specific API key (v13 feature)
-   * @param {User} user - The FoundryVTT user
-   * @returns {Promise<string>} Generated API key
+   * The public half of an API key, safe to store where players can read it.
+   * @param {string} apiKey
+   * @returns {Promise<string>} base64url Ed25519 public key
    */
-  async generateUserApiKey(user) {
-    if (!user) {
-      throw new Error('User is required to generate user-specific API key');
-    }
-
-    const apiKey = this.generateApiKey();
-
-    // Store in user flags (persisted in v13)
-    await user.setFlag('foundryvtt-local-rest-api', 'apiKey', apiKey);
-    await user.setFlag('foundryvtt-local-rest-api', 'apiKeyCreated', Date.now());
-
-    // Update cache
-    this.userKeys.set(user.id, apiKey);
-
-    // Log the generation (audit trail)
-    console.log(`Foundry Local REST API | Generated new API key for user: ${user.name}`);
-
-    return apiKey;
+  async deriveVerifier(apiKey) {
+    const text = new TextEncoder().encode(SEED_CONTEXT + apiKey);
+    const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', text));
+    const pkcs8 = new Uint8Array([...PKCS8_ED25519_PREFIX, ...seed]);
+    const privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, 'Ed25519', true, ['sign']);
+    return (await crypto.subtle.exportKey('jwk', privateKey)).x;
   }
 
   /**
-   * Revoke a user's API key
-   * @param {User} user - The FoundryVTT user
-   * @returns {Promise<void>}
+   * @param {string} verifier  A value from deriveVerifier, or '' for no key
    */
-  async revokeUserApiKey(user) {
-    if (!user) return;
-
-    // Remove from user flags
-    await user.unsetFlag('foundryvtt-local-rest-api', 'apiKey');
-    await user.unsetFlag('foundryvtt-local-rest-api', 'apiKeyCreated');
-
-    // Clear cache
-    this.userKeys.delete(user.id);
-
-    console.log(`Foundry Local REST API | Revoked API key for user: ${user.name}`);
+  setVerifier(verifier) {
+    this.verifier = verifier || '';
+    this.publicKey = null;
   }
 
   /**
-   * Get a user's API key from flags
-   * @param {User} user - The FoundryVTT user
-   * @returns {string|null} User's API key or null
+   * Check a signed message and return the request inside it.
+   *
+   * The signature covers the sender's user id. Foundry's server supplies the
+   * real `senderId`, so another user who replays a captured message is
+   * refused and never receives its answer.
+   *
+   * @param {{signed?: string, signature?: string}} message
+   * @param {string} [senderId]  The sending user, as reported by Foundry's server
+   * @returns {Promise<object|null>} The signed request, or null when refused
    */
-  getUserApiKey(user) {
-    if (!user) return null;
-
-    // Check cache first
-    if (this.userKeys.has(user.id)) {
-      return this.userKeys.get(user.id);
+  async openRequest(message, senderId) {
+    const { signed, signature } = message ?? {};
+    if (!this.verifier || !senderId) return null;
+    if (typeof signed !== 'string' || typeof signature !== 'string') return null;
+    try {
+      this.publicKey ??= crypto.subtle.importKey(
+        'raw',
+        fromBase64Url(this.verifier),
+        'Ed25519',
+        false,
+        ['verify']
+      );
+      const valid = await crypto.subtle.verify(
+        'Ed25519',
+        await this.publicKey,
+        fromBase64Url(signature),
+        new TextEncoder().encode(signed)
+      );
+      if (!valid) return null;
+      const request = JSON.parse(signed);
+      return request?.senderId === senderId ? request : null;
+    } catch (error) {
+      console.error('Foundry Local REST API | Could not check a request signature:', error);
+      return null;
     }
-
-    // Load from user flags (v13 persistent storage)
-    const apiKey = user.getFlag('foundryvtt-local-rest-api', 'apiKey');
-    if (apiKey) {
-      this.userKeys.set(user.id, apiKey);
-    }
-
-    return apiKey;
-  }
-
-  /**
-   * Set the global API key (for backward compatibility)
-   * @param {string} apiKey - The API key to set
-   */
-  setApiKey(apiKey) {
-    this.globalApiKey = apiKey;
-  }
-
-  /**
-   * Validate an API key (supports both global and user keys)
-   * @param {string} providedKey - The API key to validate
-   * @param {string} expectedKey - Expected key (optional, uses global if not provided)
-   * @returns {boolean} True if valid, false otherwise
-   */
-  validateApiKey(providedKey, expectedKey = null) {
-    if (!providedKey) {
-      return false;
-    }
-
-    // If expected key is provided, validate against it
-    if (expectedKey) {
-      return this.constantTimeEquals(providedKey, expectedKey);
-    }
-
-    // Otherwise validate against global key
-    if (!this.globalApiKey) {
-      return false;
-    }
-
-    return this.constantTimeEquals(providedKey, this.globalApiKey);
-  }
-
-  /**
-   * Validate a user-specific API key
-   * @param {string} providedKey - The API key to validate
-   * @param {User} user - The user whose key to validate against
-   * @returns {boolean} True if valid, false otherwise
-   */
-  validateUserApiKey(providedKey, user) {
-    if (!providedKey || !user) {
-      return false;
-    }
-
-    const userKey = this.getUserApiKey(user);
-    if (!userKey) {
-      return false;
-    }
-
-    return this.constantTimeEquals(providedKey, userKey);
-  }
-
-  /**
-   * Constant-time string comparison to prevent timing attacks
-   * @param {string} a - First string
-   * @param {string} b - Second string
-   * @returns {boolean} True if strings are equal
-   */
-  constantTimeEquals(a, b) {
-    if (a.length !== b.length) {
-      // Even for different lengths, do some work to prevent timing analysis
-      const padding = '0'.repeat(Math.max(a.length, b.length));
-      const paddedA = (a + padding).slice(0, padding.length);
-      const paddedB = (b + padding).slice(0, padding.length);
-
-      let result = 1; // Starts non-zero, so the comparison is always false
-      for (let i = 0; i < padding.length; i++) {
-        result |= paddedA.charCodeAt(i) ^ paddedB.charCodeAt(i);
-      }
-      return result === 0;
-    }
-
-    let result = 0;
-    for (let i = 0; i < a.length; i++) {
-      result |= a.charCodeAt(i) ^ b.charCodeAt(i);
-    }
-
-    return result === 0;
-  }
-
-  /**
-   * Get the current global API key
-   * @returns {string|null} Current API key or null if not set
-   */
-  getCurrentApiKey() {
-    return this.globalApiKey;
-  }
-
-  /**
-   * Clear the global API key
-   */
-  clearApiKey() {
-    this.globalApiKey = null;
-  }
-
-  /**
-   * Get all users with API keys (for admin management)
-   * @returns {Array<Object>} Array of users with API key info
-   */
-  async getUsersWithApiKeys() {
-    const users = [];
-
-    for (const user of game.users) {
-      const apiKey = user.getFlag('foundryvtt-local-rest-api', 'apiKey');
-      if (apiKey) {
-        const created = user.getFlag('foundryvtt-local-rest-api', 'apiKeyCreated');
-        users.push({
-          id: user.id,
-          name: user.name,
-          role: user.role,
-          hasApiKey: true,
-          created: created ? new Date(created) : null
-          // Don't include the actual key for security
-        });
-      }
-    }
-
-    return users;
-  }
-
-  /**
-   * Rotate API key (generate new, invalidate old)
-   * @param {User} user - User whose key to rotate (null for global)
-   * @returns {Promise<string>} New API key
-   */
-  async rotateApiKey(user = null) {
-    if (user) {
-      // Rotate user key
-      const newKey = await this.generateUserApiKey(user);
-
-      // Log rotation for audit
-      console.log(`Foundry Local REST API | Rotated API key for user: ${user.name}`);
-
-      // Optionally notify about the rotation
-      if (game.user.isGM) {
-        ui.notifications.info(`API key rotated for user: ${user.name}`);
-      }
-
-      return newKey;
-    } else {
-      // Rotate global key
-      const newKey = this.generateApiKey();
-      this.globalApiKey = newKey;
-
-      // Store in settings
-      await game.settings.set('foundryvtt-local-rest-api', 'api-key', newKey);
-
-      console.log('Foundry Local REST API | Rotated global API key');
-
-      return newKey;
-    }
-  }
-
-  /**
-   * Check if API key has expired (optional expiration feature)
-   * @param {User} user - User to check
-   * @param {number} maxAge - Maximum age in milliseconds (default 30 days)
-   * @returns {boolean} True if expired
-   */
-  isApiKeyExpired(user, maxAge = 30 * 24 * 60 * 60 * 1000) {
-    const created = user.getFlag('foundryvtt-local-rest-api', 'apiKeyCreated');
-    if (!created) return false;
-
-    return Date.now() - created > maxAge;
-  }
-
-  /**
-   * Initialize authentication manager with v13 features
-   * Called during module initialization
-   */
-  async initialize() {
-    // Load global API key from settings
-    const globalKey = game.settings.get('foundryvtt-local-rest-api', 'api-key');
-    if (globalKey) {
-      this.globalApiKey = globalKey;
-    }
-
-    // Preload user keys into cache for performance
-    for (const user of game.users) {
-      const apiKey = user.getFlag('foundryvtt-local-rest-api', 'apiKey');
-      if (apiKey) {
-        this.userKeys.set(user.id, apiKey);
-      }
-    }
-
-    console.log(`Foundry Local REST API | Authentication manager initialized (v13 mode)`);
   }
 }

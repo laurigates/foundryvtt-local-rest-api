@@ -7,6 +7,8 @@ import { jest } from '@jest/globals';
 import { Server as SocketIOServer } from 'socket.io';
 import { createServer } from 'http';
 import { FoundrySocketClient } from '../../lib/socket-client.js';
+import { relayResponse, serveWorld } from '../helpers/foundry-users.js';
+import { openSigned } from '../helpers/signed-request.js';
 
 describe('Socket.io Communication Integration Tests', () => {
   let httpServer;
@@ -114,6 +116,7 @@ describe('Socket.io Communication Integration Tests', () => {
 
     // Set up FoundryVTT module simulation
     socketServer.on('connection', (socket) => {
+      serveWorld(socket);
       console.log(`[Mock FoundryVTT] Client connected: ${socket.id}`);
 
       // Listen for API requests from bridge client
@@ -123,27 +126,16 @@ describe('Socket.io Communication Integration Tests', () => {
         );
 
         // Simulate authentication check (skip for status endpoint)
+        let request = requestData;
         if (requestData.type !== 'status') {
-          const apiKey = requestData.auth?.apiKey;
-          if (!apiKey) {
-            const authError = {
-              requestId: requestData.requestId,
-              success: false,
-              error: 'Unauthorized',
-              message: 'API key is required'
-            };
-            socket.emit('module.foundryvtt-local-rest-api.response', authError);
-            return;
-          }
-
-          if (apiKey !== testApiKey && !apiKey.startsWith('test-api-key-')) {
-            const authError = {
+          request = openSigned(requestData, testApiKey);
+          if (!request) {
+            relayResponse(socket, {
               requestId: requestData.requestId,
               success: false,
               error: 'Unauthorized',
               message: 'Invalid API key'
-            };
-            socket.emit('module.foundryvtt-local-rest-api.response', authError);
+            });
             return;
           }
         }
@@ -159,7 +151,7 @@ describe('Socket.io Communication Integration Tests', () => {
 
             response = {
               requestId: requestData.requestId,
-              ...handler(requestData)
+              ...handler(request)
             };
           } catch (error) {
             response = {
@@ -181,7 +173,7 @@ describe('Socket.io Communication Integration Tests', () => {
         console.log(
           `[Mock FoundryVTT] Sending response: ${response.success ? 'success' : response.error} (${response.requestId})`
         );
-        socket.emit('module.foundryvtt-local-rest-api.response', response);
+        relayResponse(socket, response);
       });
 
       socket.on('disconnect', (reason) => {
@@ -211,9 +203,8 @@ describe('Socket.io Communication Integration Tests', () => {
   });
 
   afterEach(async () => {
-    if (socketClient && socketClient.isConnected) {
-      socketClient.disconnect();
-    }
+    // Unconditional: a client that is not connected may still be retrying
+    socketClient.disconnect();
 
     // Wait for cleanup
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -261,8 +252,13 @@ describe('Socket.io Communication Integration Tests', () => {
         timeout: 500
       });
 
-      await expect(invalidClient.connect()).rejects.toThrow();
-      expect(invalidClient.isConnected).toBe(false);
+      try {
+        await expect(invalidClient.connect()).rejects.toThrow();
+        expect(invalidClient.isConnected).toBe(false);
+      } finally {
+        // A failed connect() leaves Socket.IO retrying, which keeps Jest alive
+        invalidClient.disconnect();
+      }
     });
 
     test('should handle disconnection events', async () => {
@@ -330,7 +326,7 @@ describe('Socket.io Communication Integration Tests', () => {
             method: 'GET'
             // No API key provided in headers either
           })
-        ).rejects.toThrow('API key is required');
+        ).rejects.toThrow('No API key configured');
       } finally {
         noAuthClient.disconnect();
       }
@@ -657,11 +653,18 @@ describe('Socket.io Communication Integration Tests', () => {
         headers: { 'x-api-key': testApiKey }
       });
 
+      const [{ timeout }] = socketClient.pendingRequests.values();
+      const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+
       // Disconnect immediately
       socketClient.disconnect();
 
       // Request should be rejected due to disconnection
       await expect(requestPromise).rejects.toThrow('Socket disconnected');
+
+      // and its timeout cancelled, so no timer outlives the connection
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(timeout);
+      clearTimeoutSpy.mockRestore();
     });
   });
 
@@ -690,12 +693,12 @@ describe('Socket.io Communication Integration Tests', () => {
       // Verify message format matches contract
       expect(messageData).toHaveProperty('type');
       expect(messageData).toHaveProperty('requestId');
-      expect(messageData).toHaveProperty('auth');
-      expect(messageData).toHaveProperty('params');
       expect(messageData.requestId).toMatch(/^req_\d+_\d+$/);
-      expect(messageData.auth).toHaveProperty('apiKey');
-      expect(messageData.params).toHaveProperty('query');
-      expect(messageData.params).toHaveProperty('params');
+      expect(openSigned(messageData, testApiKey)).toMatchObject({
+        type: messageData.type,
+        requestId: messageData.requestId,
+        params: { query: {}, params: {} }
+      });
 
       // Restore original emit
       socketClient.socket.emit = originalEmit;
