@@ -92,6 +92,22 @@ describe('FoundrySocketClient response routing', () => {
     await expect(pending).resolves.toEqual({ id: 'world' });
   });
 
+  test.each([
+    ['modifyDocument', (change) => change],
+    ['modifyDocumentBatch', (change) => ({ results: [change] })]
+  ])('stops trusting a Gamemaster demoted by %s', async (event, wrap) => {
+    const { client, socket } = connectedClient();
+    await client.gamemasters.load(socket);
+    socket.emit(event, wrap({ type: 'User', action: 'update', result: [{ _id: GM_ID, role: 1 }] }));
+    const pending = client.sendRequest('/api/world', { method: 'GET' });
+    const [requestId] = client.pendingRequests.keys();
+    relayResponse(socket, { requestId, success: true, data: {} });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(client.pendingRequests.has(requestId)).toBe(true);
+    socket.emit('disconnect', 'done');
+    await expect(pending).rejects.toThrow('Socket disconnected');
+  });
+
   test('ignores answers on `.response`, which Foundry never relays', async () => {
     const { client, socket } = connectedClient();
     const pending = client.sendRequest('/api/world', { method: 'GET' });

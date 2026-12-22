@@ -157,7 +157,10 @@ class FoundryLocalRestAPI {
     try {
       if (!hasVerifier) {
         const verifier = await this.socketHandler.authManager.deriveVerifier(oldKey);
-        await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+        // Another GM may have set a key while this one was derived
+        if (!game.settings.get('foundryvtt-local-rest-api', 'api-key-verifier')) {
+          await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+        }
       }
       await game.settings.set('foundryvtt-local-rest-api', 'api-key', '');
     } catch (error) {
@@ -219,6 +222,16 @@ class FoundryLocalRestAPI {
     const verifier = await authManager.deriveVerifier(apiKey);
     await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
     this.socketHandler.setVerifier(verifier);
+    // Empty a 2.x key that was never converted. The new key is active by now
+    // and only the caller can show it, so a failure here must not lose it;
+    // migrateApiKey tries again at the next load.
+    try {
+      if (game.settings.get('foundryvtt-local-rest-api', 'api-key')) {
+        await game.settings.set('foundryvtt-local-rest-api', 'api-key', '');
+      }
+    } catch (error) {
+      console.warn('Foundry Local REST API | Could not remove the old API key:', error);
+    }
     return apiKey;
   }
 

@@ -374,6 +374,10 @@ export class FoundrySocketClient extends EventEmitter {
       this.retryCount++; // Socket.IO keeps trying, without a limit
     });
 
+    for (const event of ['modifyDocument', 'modifyDocumentBatch']) {
+      this.socket.on(event, (message) => this.gamemasters.applyBroadcast(message));
+    }
+
     // Listen for API responses from the FoundryVTT module. Foundry's server
     // relays only the `module.<id>` event itself, so the module answers on the
     // request event and marks the message `isResponse`. Requests broadcast by

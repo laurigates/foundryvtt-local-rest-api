@@ -182,7 +182,8 @@ shape (foundryvtt-mcp#310, ADR-0003).
 From #5; read them before exposing the bridge anywhere:
 
 - **Keys from releases before 3.0 were readable by every player.** After
-  updating both the module and the bridge, regenerate the key in **API
+  updating both the module and the bridge, open the world over HTTPS or
+  `localhost` as a GM who may change settings, and regenerate the key in **API
   Configuration**, then update the bridge's `API_KEY`, the MCP's
   `FOUNDRY_API_KEY`, and restart both. Rotating before the update does not
   help: the new key leaks the same way.

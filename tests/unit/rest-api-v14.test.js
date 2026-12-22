@@ -191,6 +191,36 @@ describe('FoundryLocalRestAPI API key storage (ADR-0008)', () => {
     expect(ui.notifications.warn).not.toHaveBeenCalled();
   });
 
+  test('a key generated elsewhere during the conversion is not replaced', async () => {
+    settings['api-key'] = 'old-key';
+    api.socketHandler.authManager.deriveVerifier = async () => {
+      settings['api-key-verifier'] = 'verifier-of-new-key'; // another GM, meanwhile
+      return 'verifier-of-old-key';
+    };
+    await api.onReady();
+    expect(settings).toMatchObject({ 'api-key': '', 'api-key-verifier': 'verifier-of-new-key' });
+  });
+
+  test('generating a key also empties an old plain-text one', async () => {
+    settings['api-key'] = 'old-key';
+    await api.generateApiKey();
+    expect(settings).toMatchObject({ 'api-key': '', 'api-key-verifier': 'verifier-of-plain-key' });
+  });
+
+  test('a new key is still returned when the old one cannot be emptied', async () => {
+    settings['api-key'] = 'old-key';
+    const store = game.settings.set.getMockImplementation();
+    game.settings.set.mockImplementation(async (mod, key, value) => {
+      if (key === 'api-key') throw new Error('connection lost');
+      return store(mod, key, value);
+    });
+    const log = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await api.generateApiKey()).toBe('plain-key');
+    expect(api.socketHandler.authManager.verifier).toBe('verifier-of-plain-key');
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
   test('keys left in user flags by 2.x are removed', async () => {
     const user = (flags) => ({ flags, unsetFlag: jest.fn(async () => {}) });
     const withKey = user({ 'foundryvtt-local-rest-api': { apiKey: 'k', apiKeyCreated: 1 } });
