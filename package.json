@@ -40,12 +40,15 @@
     "@babel/preset-env": "7.29.17",
     "@biomejs/biome": "2.6.11",
     "@eslint/js": "9.39.5",
-    "@jest/globals": "29.7.0",
+    "@jest/globals": "30.5.2",
     "babel-jest": "30.5.2",
     "eslint": "9.39.5",
     "globals": "17.15.0",
-    "jest": "29.7.0",
-    "jest-environment-jsdom": "29.7.0",
+    "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2",
     "knip": "6.56.2"
+  },
+  "overrides": {
+    "parse5": "8.1.1"
   }
 }
