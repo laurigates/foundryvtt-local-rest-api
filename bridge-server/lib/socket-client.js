@@ -7,7 +7,11 @@ import { io } from 'socket.io-client';
 import { EventEmitter } from 'events';
 import { FoundryAuthenticator } from './foundry-auth.js';
 import { GamemasterList } from './gamemasters.js';
+import { NOT_LOGGED_IN } from './module-errors.js';
 import { signRequest, signingKey } from './request-signer.js';
+
+/** Wait between attempts to log in again, while Foundry restarts for example. */
+const LOGIN_RETRY_MS = 15000;
 
 export class FoundrySocketClient extends EventEmitter {
   constructor(options = {}) {
@@ -33,6 +37,10 @@ export class FoundrySocketClient extends EventEmitter {
     this.requestCounter = 0;
     this.retryCount = 0;
     this.authenticator = null;
+    // Why Foundry does not treat the bridge as a logged-in user, or null
+    this.loginError = null;
+    this.loginRetry = null;
+    this.lastLoginAt = 0;
     this.gamemasters = new GamemasterList();
 
     // Error tracking
@@ -72,7 +80,14 @@ export class FoundrySocketClient extends EventEmitter {
     };
 
     // Categorize by error code or message
-    if (error.code === 'ECONNREFUSED') {
+    if (error.code === NOT_LOGGED_IN) {
+      errorInfo.type = 'foundry_login';
+      errorInfo.troubleshooting = [
+        'The bridge could not log in to Foundry; Foundry relays nothing to anonymous clients',
+        'Check FOUNDRY_USERNAME (or FOUNDRY_USER_ID) and FOUNDRY_PASSWORD',
+        'They must name a user of the running world, not a foundryvtt.com account'
+      ];
+    } else if (error.code === 'ECONNREFUSED') {
       errorInfo.type = 'connection_refused';
       errorInfo.troubleshooting = [
         `FoundryVTT server is not reachable at ${this.foundryUrl}`,
@@ -148,7 +163,7 @@ export class FoundrySocketClient extends EventEmitter {
         autoConnect: true,
         reconnection: true,
         reconnectionDelay: this.reconnectDelay,
-        reconnectionAttempts: 5,
+        reconnectionAttempts: Infinity, // Foundry restarts take longer than a few attempts
         timeout: this.requestTimeout,
         forceNew: true,
         transports: ['websocket'], // Force WebSocket for better compatibility
@@ -159,20 +174,20 @@ export class FoundrySocketClient extends EventEmitter {
         }
       };
 
-      // If username and password are provided, authenticate first
+      // With a user set, authenticate first. Foundry users may have no password.
       this.log(
         'info',
         `Checking auth - username: ${this.username}, has password: ${!!this.password}`
       );
 
-      if ((this.username || this.userId) && this.password) {
+      if (this.username || this.userId) {
         this.log('info', `Starting authentication for user: ${this.username}`);
 
         // Create and initialize the authenticator
         this.authenticator = new FoundryAuthenticator({
           foundryUrl: this.foundryUrl,
           username: this.username,
-          password: this.password,
+          password: this.password ?? '',
           userId: this.userId,
           worldId: this.worldId
         });
@@ -181,23 +196,22 @@ export class FoundrySocketClient extends EventEmitter {
           // Authenticate and get session cookie
           await this.authenticator.authenticate();
           this.log('info', '✅ Authentication successful, session obtained');
-          // Session in both the handshake query (v13) and the Cookie header (v14)
-          const authOptions = this.authenticator.getSocketAuthOptions();
-          socketOptions = {
-            ...socketOptions,
-            ...authOptions,
-            query: { ...socketOptions.query, ...authOptions.query }
-          };
+          this.lastLoginAt = Date.now();
+          socketOptions = this.withSession(socketOptions);
 
           this.log('info', 'Connecting as authenticated Socket.io client');
         } catch (authError) {
-          this.log('error', `Authentication failed: ${authError.message}`);
-          this.log('debug', `Auth error stack: ${authError.stack}`);
-          this.log('info', 'Falling back to anonymous connection');
-          // Continue with anonymous connection if auth fails
+          // Foundry relays module messages only to logged-in users: an
+          // anonymous connection would come up and then time out on every request.
+          const loginError = new Error(`Could not log in to Foundry: ${authError.message}`);
+          loginError.code = NOT_LOGGED_IN;
+          throw loginError;
         }
       } else {
-        this.log('info', 'No credentials provided, connecting as anonymous Socket.io client');
+        this.log(
+          'warn',
+          'No Foundry user set. Foundry relays nothing to anonymous clients, so every request will time out'
+        );
       }
 
       // Connect to FoundryVTT's Socket.io server
@@ -250,8 +264,52 @@ export class FoundrySocketClient extends EventEmitter {
       this.log('error', `Failed to connect - ${errorInfo.type}: ${error.message}`);
       this.log('info', 'Troubleshooting suggestions:');
       errorInfo.troubleshooting.forEach((hint) => this.log('info', `  → ${hint}`));
+      this.socket?.disconnect(); // or it keeps retrying behind the caller's back
       throw error;
     }
+  }
+
+  /**
+   * Socket options carrying the current session, in both the handshake query
+   * (v13) and the Cookie header (v14).
+   */
+  withSession(socketOptions) {
+    const authOptions = this.authenticator.getSocketAuthOptions();
+    return {
+      ...socketOptions,
+      ...authOptions,
+      query: { ...socketOptions.query, ...authOptions.query }
+    };
+  }
+
+  /**
+   * Log in again, at once or LOGIN_RETRY_MS after the previous attempt.
+   */
+  scheduleLogin() {
+    if (this.loginRetry) return;
+    const wait = Math.max(0, this.lastLoginAt + LOGIN_RETRY_MS - Date.now());
+    this.loginRetry = setTimeout(() => this.logInAgain(), wait);
+    this.loginRetry.unref();
+  }
+
+  /**
+   * Get a new session and reconnect the socket with it.
+   */
+  async logInAgain() {
+    this.lastLoginAt = Date.now();
+    try {
+      await this.authenticator.authenticate();
+    } catch (error) {
+      this.loginRetry = null;
+      this.loginError = error.message;
+      this.log('error', `Could not log in to Foundry: ${error.message}`);
+      if (this.socket) this.scheduleLogin();
+      return;
+    }
+    this.loginRetry = null;
+    if (!this.socket) return; // disconnected meanwhile
+    Object.assign(this.socket.io.opts, this.withSession(this.socket.io.opts));
+    this.socket.disconnect().connect();
   }
 
   /**
@@ -276,17 +334,27 @@ export class FoundrySocketClient extends EventEmitter {
       this.pendingRequests.clear();
     });
 
-    this.socket.on('reconnect', (attemptNumber) => {
-      this.log('info', `✅ Reconnected after ${attemptNumber} attempts`);
+    // Fires on every connection, reconnections included. (`reconnect` is an
+    // event of the Manager since Socket.IO 3, never of the socket.)
+    this.socket.on('connect', () => {
       this.isConnected = true;
       this.retryCount = 0;
-      this.emit('reconnected', attemptNumber);
+      this.gamemasters.reset();
     });
 
-    this.socket.on('reconnect_error', (error) => {
-      const errorInfo = this.categorizeError(error);
-      this.log('error', `Reconnection failed - ${errorInfo.type}: ${error.message}`);
-      this.emit('reconnect_error', error);
+    // Foundry names the session's user right after each connection. Sessions
+    // do not survive a Foundry restart, so a reconnected bridge can be anonymous.
+    this.socket.on('session', (session) => {
+      if (!this.authenticator) return;
+      if (session?.userId) {
+        this.loginError = null;
+        // Ahead of the first response. Foundry answers `world` from here on.
+        this.gamemasters.load(this.socket).catch((error) => this.log('warn', error.message));
+        return;
+      }
+      this.loginError = 'Foundry does not recognise the bridge session';
+      this.log('warn', `${this.loginError}; logging in again`);
+      this.scheduleLogin();
     });
 
     this.socket.on('connect_error', (error) => {
@@ -297,13 +365,6 @@ export class FoundrySocketClient extends EventEmitter {
         this.log('error', `Max retries (${this.maxRetries}) exceeded`);
         this.emit('max_retries_exceeded', error);
       }
-    });
-
-    // Load the Gamemasters ahead of the first response, on reconnections too
-    this.socket.on('connect', () => {
-      this.gamemasters.reset();
-      if (!this.authenticator?.isAuthenticated) return;
-      this.gamemasters.load(this.socket).catch((error) => this.log('warn', error.message));
     });
 
     // Listen for API responses from the FoundryVTT module. Foundry's server
@@ -390,6 +451,11 @@ export class FoundrySocketClient extends EventEmitter {
   async sendRequest(endpoint, options = {}) {
     if (!this.isConnected || !this.socket || !this.socket.connected) {
       throw new Error('Socket not connected');
+    }
+    if (this.loginError) {
+      const error = new Error(`The bridge is not logged in to Foundry: ${this.loginError}`);
+      error.code = NOT_LOGGED_IN;
+      throw error;
     }
 
     const requestId = `req_${++this.requestCounter}_${Date.now()}`;
@@ -488,6 +554,8 @@ export class FoundrySocketClient extends EventEmitter {
    */
   disconnect() {
     this.log('info', 'Disconnecting from FoundryVTT');
+    clearTimeout(this.loginRetry);
+    this.loginRetry = null;
 
     if (this.socket) {
       this.socket.disconnect();
@@ -563,6 +631,10 @@ export class FoundrySocketClient extends EventEmitter {
    */
   getTroubleshootingSuggestions() {
     const suggestions = [];
+
+    if (this.loginError) {
+      suggestions.push(`The bridge is not logged in to Foundry: ${this.loginError}`);
+    }
 
     if (!this.isConnected) {
       suggestions.push('Socket is not connected to FoundryVTT');

@@ -140,6 +140,22 @@ describe('FoundryAuthenticator.authenticate', () => {
     expect(io.sockets[0].disconnect).toHaveBeenCalled();
   });
 
+  test('uses the new session when the login replaces it (Foundry 14.371)', async () => {
+    const v14 = v14Fetch();
+    const fetch = async (url, init) =>
+      init.method === 'POST'
+        ? response({ body: { status: 'success' }, setCookie: 'session=rotated; Path=/' })
+        : v14(url, init);
+    const auth = new FoundryAuthenticator({
+      foundryUrl: FOUNDRY_URL,
+      userId: USER_ID,
+      password: 'pw',
+      fetch
+    });
+    await auth.authenticate();
+    expect(auth.getSocketAuthOptions()).toEqual(sessionSocketOptions('rotated'));
+  });
+
   test('skips the lookup when FOUNDRY_USER_ID is given', async () => {
     const fetch = v14Fetch();
     const io = jest.fn();

@@ -116,16 +116,20 @@ describe('FoundrySocketClient response routing', () => {
     await expect(pending).rejects.toThrow('Foundry did not send its user list');
   });
 
-  test('loads the Gamemasters on each connection of a logged-in bridge', () => {
+  test('loads the Gamemasters each time Foundry names the bridge user', () => {
     const { client, socket } = connectedClient();
+    client.authenticator = { isAuthenticated: true };
+    client.scheduleLogin = jest.fn();
     const requested = jest.fn();
     socket.on('world', requested);
+
     socket.emit('connect');
+    socket.emit('session', null);
     expect(requested).not.toHaveBeenCalled();
 
-    client.authenticator = { isAuthenticated: true };
+    socket.emit('session', { userId: 'aaaaBridgeUser01' });
     socket.emit('connect');
-    socket.emit('connect');
+    socket.emit('session', { userId: 'aaaaBridgeUser01' });
     expect(requested).toHaveBeenCalledTimes(2);
   });
 });

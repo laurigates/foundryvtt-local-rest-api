@@ -107,7 +107,8 @@ describe('HTTP response envelope (ADR-0003)', () => {
       test.each([
         ['an unreachable module', rejection('socket closed'), 500],
         ['a rejected API key', rejection('bad key', 'Unauthorized'), 401],
-        ['a role or permission refusal', rejection('no access', 'Forbidden'), 403]
+        ['a role or permission refusal', rejection('no access', 'Forbidden'), 403],
+        ['a bridge without a Foundry login', rejection('wrong password', 'Not Logged In'), 503]
       ])('answers %s with the failure envelope', async (_label, error, status) => {
         const res = await call(factory, mount, method, path, async () => {
           throw error;

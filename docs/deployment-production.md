@@ -132,10 +132,10 @@ the MCP) runs on another machine, and then:
   through the proxy.
 - The bridge logs in with the v14 `/join` contract (`action: "join"`, user id,
   password) and must log in as a **world user** of the running world.
-- After a Foundry restart, if `/api/status` keeps reporting
-  `connected: false`, restart the bridge once Foundry has finished loading the
-  world, so it logs in again. Whether its automatic reconnect also repeats the
-  login has not been checked live.
+- If the bridge cannot log in at startup it exits with the reason, so give it
+  a restart policy. If it loses its login later, for example when Foundry
+  restarts, it logs in again by itself, and until then answers requests with
+  HTTP 503 and the reason.
 
 ## 6. Check it
 
@@ -191,10 +191,6 @@ From #5; read them before exposing the bridge anywhere:
   unattended Chrome on the internal address can be started with
   `--unsafely-treat-insecure-origin-as-secure=http://foundry:30000` and its own
   `--user-data-dir`; the headless shell build ignores the flag.
-- **A failed bridge login looks like a timeout.** If the bridge's Foundry
-  login fails it falls back to an anonymous socket, which receives nothing;
-  every request then times out. Check the bridge log for the login result
-  first.
 
 ## Updating
 
