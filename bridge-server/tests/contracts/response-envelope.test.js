@@ -14,6 +14,7 @@ import { jest } from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
 import Ajv from 'ajv';
+import { FoundrySocketClient } from '../../lib/socket-client.js';
 import { createActorsRouter } from '../../routes/actors.js';
 import { createCompendiumRouter } from '../../routes/compendium.js';
 import { createDiagnosticsRouter } from '../../routes/diagnostics.js';
@@ -60,9 +61,8 @@ const ROUTES = [
   ['/api/diagnostics', createDiagnosticsRouter, 'get', '/search'],
   ['/api/diagnostics', createDiagnosticsRouter, 'get', '/health'],
   ['/api/diagnostics', createDiagnosticsRouter, 'get', '/errors']
-  // GET /api/diagnostics/connection is not listed: the bridge answers it from
-  // its own socket client without a module round trip, with no `data` field
-  // and an extra `basicStatus` on failure. It departs from ADR-0003.
+  // GET /api/diagnostics/connection has its own tests below: the bridge
+  // answers it from its socket client without a module round trip.
 ];
 
 function rejection(message, code) {
@@ -71,14 +71,15 @@ function rejection(message, code) {
   return error;
 }
 
-async function call(factory, mount, method, path, sendRequest) {
+async function call(factory, mount, method, path, sendRequest, client) {
   const app = express();
   app.use(express.json());
   app.use((req, res, next) => {
     req.apiKey = 'test-key';
     next();
   });
-  app.use(mount, factory({ sendRequest, isConnected: () => true, getStatus: () => ({}) }));
+  const stub = { sendRequest, isConnected: () => true, getStatus: () => ({}) };
+  app.use(mount, factory(client ?? stub));
   const req = request(app)[method](`${mount}${path}`);
   return method === 'post' ? req.send({ formula: '1d20' }) : req;
 }
@@ -117,4 +118,27 @@ describe('HTTP response envelope (ADR-0003)', () => {
       });
     }
   );
+
+  describe('GET /api/diagnostics/connection', () => {
+    const get = (client) =>
+      call(createDiagnosticsRouter, '/api/diagnostics', 'get', '/connection', undefined, client);
+
+    test('answers with the success envelope', async () => {
+      const res = await get(new FoundrySocketClient({ apiKey: 'k' }));
+      expect(res.status).toBe(200);
+      expect(validateSuccess(res.body)).toBe(true);
+      expect(Object.keys(res.body).sort()).toEqual(['data', 'success']);
+      expect(res.body.data.quickCheck).toMatchObject({ foundryReachable: false });
+    });
+
+    test('answers a failure with the failure envelope', async () => {
+      const res = await get({
+        getConnectionDiagnostics: () => {
+          throw new Error('no diagnostics');
+        }
+      });
+      expect(res.status).toBe(500);
+      expect(validateFailure(res.body)).toBe(true);
+    });
+  });
 });
