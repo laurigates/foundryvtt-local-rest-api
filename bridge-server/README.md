@@ -69,7 +69,7 @@ curl -H "x-api-key: YOUR_API_KEY" http://localhost:3030/api/actors
 |----------|---------|-------------|
 | `FOUNDRY_URL` | `http://localhost:30000` | FoundryVTT server URL |
 | `FOUNDRY_USERNAME` | *(required)* | World user the bridge logs in as |
-| `FOUNDRY_PASSWORD` | *(empty)* | That user's password |
+| `FOUNDRY_PASSWORD` | *(empty)* | That user's password; leave empty only if the user has none |
 | `API_KEY` | *(required)* | API key from FoundryVTT module |
 | `API_PORT` | `3030` | Port for bridge server |
 | `REQUEST_TIMEOUT` | `5000` | Timeout for FoundryVTT requests (ms) |
