@@ -40,12 +40,22 @@ useless to a player who sees both.
 - `senderId` is the Foundry user the bridge is logged in as. The module
   compares it with the sender Foundry's server reports, so a player who
   resends a captured message is refused.
+- A response is not signed: the module has no secret to sign with. The bridge
+  instead checks who sent it. Foundry's server reports the sender's user id,
+  and the bridge accepts a response only from a user whose role makes them a
+  Gamemaster (Assistant or higher, as `User#isGM`). Otherwise a player, who
+  sees each request, could answer it first with false data. The bridge reads
+  the roles with Foundry's `world` request when it connects, and again, at most
+  every 30 seconds, when a sender it does not know as a GM answers.
 - The key is shown once, in the window that generated it. It is not printed,
   logged or stored, and the module no longer generates one unasked.
-- A plain-text key left by 2.x is replaced by its verifier when a GM loads the
-  world. It keeps working, but the GM is told to regenerate it.
+- A plain-text key left by 2.x is replaced by its verifier when any GM who may
+  change settings loads the world, not only the active GM, which can be the
+  bridge itself. It keeps working, but the GM is told to regenerate it. An
+  existing verifier is never replaced this way.
 - The per-user keys in user flags are removed. Nothing used them, and user
-  flags are readable by players too.
+  flags are readable by players too. Keys already stored there are deleted when
+  a GM loads the world.
 
 ## Consequences
 
@@ -60,6 +70,10 @@ useless to a player who sees both.
   Safari 17, or later.
 - **The bridge and the module must be updated together.** Each refuses the
   other's older version with 401. This is a major release.
+- If Foundry does not send its users, the bridge refuses responses and says
+  why. A demoted GM is trusted until the bridge reconnects.
+- `world` returns the whole world's data, so each connection of the bridge
+  costs Foundry about what loading the world in one more browser does.
 - Keys exposed before the update stay exposed. Rotate after both parts are
   updated; a key generated before that leaks the same way.
 - The key must stay random. A verifier lets anyone test guesses offline, which

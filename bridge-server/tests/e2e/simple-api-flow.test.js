@@ -9,6 +9,7 @@ import { Server as SocketServer } from 'socket.io';
 import { createServer as createHttpServer } from 'http';
 import { FoundrySocketClient } from '../../lib/socket-client.js';
 import { AuthManager } from '../../lib/auth.js';
+import { relayResponse, serveWorld } from '../helpers/foundry-users.js';
 import { openSigned } from '../helpers/signed-request.js';
 
 const testApiKey = 'test_api_key_12345';
@@ -29,6 +30,7 @@ class MockFoundryServer {
 
   async start() {
     this.io.on('connection', (socket) => {
+      serveWorld(socket);
       console.log(`Mock FoundryVTT: Client connected ${socket.id}`);
 
       socket.on('module.foundryvtt-local-rest-api', (data) => {
@@ -36,7 +38,7 @@ class MockFoundryServer {
 
         // Simple auth check
         if (!openSigned(data, testApiKey)) {
-          socket.emit('module.foundryvtt-local-rest-api.response', {
+          relayResponse(socket, {
             requestId,
             success: false,
             error: 'Unauthorized',
@@ -58,7 +60,7 @@ class MockFoundryServer {
             mockData = { message: 'Mock response' };
         }
 
-        socket.emit('module.foundryvtt-local-rest-api.response', {
+        relayResponse(socket, {
           requestId,
           success: true,
           data: mockData

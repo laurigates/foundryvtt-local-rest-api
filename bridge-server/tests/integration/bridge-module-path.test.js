@@ -31,6 +31,7 @@ import {
   isResponseMessage,
   responseEmitArgs
 } from '../../../scripts/socket-routing.js';
+import { GM_ID, serveWorld } from '../helpers/foundry-users.js';
 import { listenLoopback, close } from '../helpers/loopback.js';
 
 const API_KEY = 'test-api-key-bridge-module';
@@ -113,8 +114,9 @@ async function bridgeWithModule() {
     if (isResponseMessage(data)) return;
     const response = await moduleHandler.handleMessage(data, BRIDGE_USER);
     const [event, payload] = responseEmitArgs(response);
-    socket.emit(event, payload);
+    socket.emit(event, payload, GM_ID);
   });
+  serveWorld(socket);
 
   const client = new FoundrySocketClient({
     foundryUrl: 'http://fvtt:30000',

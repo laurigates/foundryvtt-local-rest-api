@@ -125,6 +125,7 @@ describe('FoundryLocalRestAPI API key storage (ADR-0008)', () => {
   let api;
   let settings;
   let savedUsers;
+  let savedUser;
 
   beforeEach(() => {
     settings = { 'enable-api': false, 'api-key': '', 'api-key-verifier': '' };
@@ -134,7 +135,9 @@ describe('FoundryLocalRestAPI API key storage (ADR-0008)', () => {
       settings[key] = value;
     });
     savedUsers = game.users;
-    game.users = { activeGM: { isSelf: true } };
+    savedUser = game.user;
+    game.user = { isGM: true, can: (permission) => permission === 'SETTINGS_MODIFY' };
+    game.users = [];
     ui.notifications.warn.mockClear();
     ui.notifications.error.mockClear();
     canVerifyRequests.mockReturnValue(true);
@@ -144,6 +147,7 @@ describe('FoundryLocalRestAPI API key storage (ADR-0008)', () => {
   });
   afterEach(() => {
     game.users = savedUsers;
+    game.user = savedUser;
     game.settings.get.mockReset();
     game.settings.set.mockReset();
   });
@@ -170,10 +174,48 @@ describe('FoundryLocalRestAPI API key storage (ADR-0008)', () => {
     );
   });
 
-  test('other clients change no settings', async () => {
+  test('migrates in any GM browser, also while the bridge is the active GM', async () => {
+    settings['api-key'] = 'old-key';
+    game.users = Object.assign([], { activeGM: { isSelf: false } });
+    await api.onReady();
+    expect(settings).toMatchObject({ 'api-key': '', 'api-key-verifier': 'verifier-of-old-key' });
+  });
+
+  test('an existing verifier is never replaced by the exposed key', async () => {
+    // The old key could not be emptied, and the GM has generated a new one since
+    settings['api-key'] = 'old-key';
+    settings['api-key-verifier'] = 'verifier-of-new-key';
+    canVerifyRequests.mockReturnValue(false); // emptying it needs no crypto
+    await api.onReady();
+    expect(settings).toMatchObject({ 'api-key': '', 'api-key-verifier': 'verifier-of-new-key' });
+    expect(ui.notifications.warn).not.toHaveBeenCalled();
+  });
+
+  test('keys left in user flags by 2.x are removed', async () => {
+    const user = (flags) => ({ flags, unsetFlag: jest.fn(async () => {}) });
+    const withKey = user({ 'foundryvtt-local-rest-api': { apiKey: 'k', apiKeyCreated: 1 } });
+    const refused = user({ 'foundryvtt-local-rest-api': { apiKey: 'k' } });
+    refused.unsetFlag.mockRejectedValue(new Error('lacks permission'));
+    const without = user({});
+    const log = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    game.users = [refused, withKey, without];
+    await api.onReady();
+    expect(withKey.unsetFlag.mock.calls).toEqual([
+      ['foundryvtt-local-rest-api', 'apiKey'],
+      ['foundryvtt-local-rest-api', 'apiKeyCreated']
+    ]);
+    expect(without.unsetFlag).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
+  test.each([
+    ['a player', { isGM: false, can: () => true }],
+    ['a GM who may not change settings', { isGM: true, can: () => false }]
+  ])('%s changes no settings', async (_who, user) => {
     settings['api-key'] = 'old-key';
     settings['api-key-verifier'] = 'v';
-    game.users = { activeGM: { isSelf: false } };
+    game.user = user;
     await api.onReady();
     expect(game.settings.set).not.toHaveBeenCalled();
     expect(api.socketHandler.authManager.verifier).toBe('v');

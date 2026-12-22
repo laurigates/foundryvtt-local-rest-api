@@ -23,6 +23,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { FoundrySocketClient } from '../../lib/socket-client.js';
 import { AuthManager } from '../../lib/auth.js';
+import { relayResponse, serveWorld } from '../helpers/foundry-users.js';
 import { openSigned } from '../helpers/signed-request.js';
 
 // Mock dependencies - We'll use real implementations for E2E testing
@@ -271,6 +272,7 @@ describe('E2E API Flow Tests', () => {
 
     setupEventHandlers() {
       this.io.on('connection', (socket) => {
+        serveWorld(socket);
         console.log(`[MockFoundryServer] Client connected: ${socket.id}`);
         this.connectedSockets.set(socket.id, socket);
 
@@ -298,7 +300,7 @@ describe('E2E API Flow Tests', () => {
       // Simulate authentication check
       const signedRequest = openSigned(requestData, testApiKey);
       if (!signedRequest) {
-        socket.emit('module.foundryvtt-local-rest-api.response', {
+        relayResponse(socket, {
           requestId,
           success: false,
           error: 'Unauthorized',
@@ -364,7 +366,7 @@ describe('E2E API Flow Tests', () => {
         }
       }
 
-      socket.emit('module.foundryvtt-local-rest-api.response', response);
+      relayResponse(socket, response);
     }
 
     async stop() {

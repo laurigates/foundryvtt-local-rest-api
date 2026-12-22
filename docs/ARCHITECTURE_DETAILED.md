@@ -317,7 +317,7 @@ class FoundrySocketClient {
 
 5. **Response Transmission**
    ```javascript
-   socket.emit('module.foundryvtt-local-rest-api.response', response)
+   socket.emit('module.foundryvtt-local-rest-api', { ...response, isResponse: true }, { recipients: [senderId] })
    ```
 
 6. **HTTP Response**

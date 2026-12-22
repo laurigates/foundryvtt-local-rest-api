@@ -105,9 +105,11 @@ class FoundryLocalRestAPI {
 
     const isEnabled = game.settings.get('foundryvtt-local-rest-api', 'enable-api');
 
-    // One client changes world settings and shows the key warnings
-    if (game.users.activeGM?.isSelf) {
+    // Every GM browser, not only the active GM's: the active GM can be the
+    // bridge itself, which runs no module code. Repeating this is harmless.
+    if (game.user.isGM && game.user.can('SETTINGS_MODIFY')) {
       await this.migrateApiKey();
+      await this.removeUserKeys();
       this.warnAboutKey(isEnabled);
     }
 
@@ -124,14 +126,21 @@ class FoundryLocalRestAPI {
   /**
    * Replace a key stored in plain text by 2.x with its verifier. The key keeps
    * working, but players could read it, so the GM is told to regenerate it.
+   *
+   * An existing verifier stays: it may belong to a newer key, generated after
+   * an earlier run failed to empty the old setting.
    */
   async migrateApiKey() {
     const oldKey = game.settings.get('foundryvtt-local-rest-api', 'api-key');
-    if (!oldKey || !canVerifyRequests()) return;
+    if (!oldKey) return;
+    const hasVerifier = Boolean(game.settings.get('foundryvtt-local-rest-api', 'api-key-verifier'));
+    if (!hasVerifier && !canVerifyRequests()) return;
 
     try {
-      const verifier = await this.socketHandler.authManager.deriveVerifier(oldKey);
-      await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+      if (!hasVerifier) {
+        const verifier = await this.socketHandler.authManager.deriveVerifier(oldKey);
+        await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+      }
       await game.settings.set('foundryvtt-local-rest-api', 'api-key', '');
     } catch (error) {
       console.error('Foundry Local REST API | Could not migrate the API key:', error);
@@ -140,10 +149,28 @@ class FoundryLocalRestAPI {
       );
       return;
     }
+    if (hasVerifier) return;
     ui.notifications.warn(
       game.i18n.localize('foundryvtt-local-rest-api.notifications.api-key-migrated'),
       { permanent: true }
     );
+  }
+
+  /**
+   * Delete the per-user keys 2.x could store in user flags. Nothing accepts
+   * them any more, but every player can read them.
+   */
+  async removeUserKeys() {
+    for (const user of game.users) {
+      const flags = user.flags?.['foundryvtt-local-rest-api'] ?? {};
+      try {
+        for (const key of ['apiKey', 'apiKeyCreated']) {
+          if (key in flags) await user.unsetFlag('foundryvtt-local-rest-api', key);
+        }
+      } catch (error) {
+        console.warn('Foundry Local REST API | Could not remove an old user key:', error);
+      }
+    }
   }
 
   /**

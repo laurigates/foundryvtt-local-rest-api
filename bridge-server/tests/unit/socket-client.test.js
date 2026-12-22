@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { GM_ID, MODULE_EVENT, WORLD } from '../helpers/foundry-users.js';
 import { openSigned } from '../helpers/signed-request.js';
 
 // Create mocks before importing the module that uses them
@@ -127,7 +128,7 @@ describe('FoundrySocketClient', () => {
       // Set up response handler first
       let responseHandler;
       mockSocket.on.mockImplementation((event, handler) => {
-        if (event === 'module.foundryvtt-local-rest-api.response') {
+        if (event === MODULE_EVENT) {
           responseHandler = handler;
         }
       });
@@ -135,17 +136,19 @@ describe('FoundrySocketClient', () => {
       // Set up emit handler to capture request and respond
       let capturedRequestData;
       mockSocket.emit.mockImplementation((event, data) => {
-        if (event === 'module.foundryvtt-local-rest-api') {
+        if (event === 'world') data(WORLD);
+        if (event === MODULE_EVENT) {
           capturedRequestData = data;
           // Simulate response immediately
           if (responseHandler) {
             const response = {
               requestId: data.requestId,
               success: true,
-              data: { actors: [] }
+              data: { actors: [] },
+              isResponse: true
             };
             // Use setImmediate to ensure promise chain continues
-            setImmediate(() => responseHandler(response));
+            setImmediate(() => responseHandler(response, GM_ID));
           }
         }
       });

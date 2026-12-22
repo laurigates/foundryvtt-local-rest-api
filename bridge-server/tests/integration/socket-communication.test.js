@@ -7,6 +7,7 @@ import { jest } from '@jest/globals';
 import { Server as SocketIOServer } from 'socket.io';
 import { createServer } from 'http';
 import { FoundrySocketClient } from '../../lib/socket-client.js';
+import { relayResponse, serveWorld } from '../helpers/foundry-users.js';
 import { openSigned } from '../helpers/signed-request.js';
 
 describe('Socket.io Communication Integration Tests', () => {
@@ -115,6 +116,7 @@ describe('Socket.io Communication Integration Tests', () => {
 
     // Set up FoundryVTT module simulation
     socketServer.on('connection', (socket) => {
+      serveWorld(socket);
       console.log(`[Mock FoundryVTT] Client connected: ${socket.id}`);
 
       // Listen for API requests from bridge client
@@ -128,7 +130,7 @@ describe('Socket.io Communication Integration Tests', () => {
         if (requestData.type !== 'status') {
           request = openSigned(requestData, testApiKey);
           if (!request) {
-            socket.emit('module.foundryvtt-local-rest-api.response', {
+            relayResponse(socket, {
               requestId: requestData.requestId,
               success: false,
               error: 'Unauthorized',
@@ -171,7 +173,7 @@ describe('Socket.io Communication Integration Tests', () => {
         console.log(
           `[Mock FoundryVTT] Sending response: ${response.success ? 'success' : response.error} (${response.requestId})`
         );
-        socket.emit('module.foundryvtt-local-rest-api.response', response);
+        relayResponse(socket, response);
       });
 
       socket.on('disconnect', (reason) => {
