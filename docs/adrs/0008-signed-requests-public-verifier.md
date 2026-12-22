@@ -45,8 +45,8 @@ useless to a player who sees both.
   and the bridge accepts a response only from a user whose role makes them a
   Gamemaster (Assistant or higher, as `User#isGM`). Otherwise a player, who
   sees each request, could answer it first with false data. The bridge reads
-  the roles with Foundry's `world` request when it connects, and again, at most
-  every 30 seconds, when a sender it does not know as a GM answers.
+  the roles with Foundry's `world` request when it connects, and follows later
+  changes from Foundry's document broadcasts.
 - The key is shown once, in the window that generated it. It is not printed,
   logged or stored, and the module no longer generates one unasked.
 - A plain-text key left by 2.x is replaced by its verifier when any GM who may
@@ -71,7 +71,9 @@ useless to a player who sees both.
 - **The bridge and the module must be updated together.** Each refuses the
   other's older version with 401. This is a major release.
 - If Foundry does not send its users, the bridge refuses responses and says
-  why. A demoted GM is trusted until the bridge reconnects.
+  why; it asks again after 30 seconds.
+- A 2.x key is only converted by a GM who may change settings, on a page that
+  is a secure context. Until then it stays readable, and nothing accepts it.
 - `world` returns the whole world's data, so each connection of the bridge
   costs Foundry about what loading the world in one more browser does.
 - Keys exposed before the update stay exposed. Rotate after both parts are

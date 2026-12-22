@@ -154,7 +154,10 @@ class FoundryLocalRestAPI {
     try {
       if (!hasVerifier) {
         const verifier = await this.socketHandler.authManager.deriveVerifier(oldKey);
-        await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+        // Another GM may have set a key while this one was derived
+        if (!game.settings.get('foundryvtt-local-rest-api', 'api-key-verifier')) {
+          await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+        }
       }
       await game.settings.set('foundryvtt-local-rest-api', 'api-key', '');
     } catch (error) {
@@ -215,6 +218,10 @@ class FoundryLocalRestAPI {
     const apiKey = authManager.generateApiKey();
     const verifier = await authManager.deriveVerifier(apiKey);
     await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+    // A 2.x key that was never converted must not come back later
+    if (game.settings.get('foundryvtt-local-rest-api', 'api-key')) {
+      await game.settings.set('foundryvtt-local-rest-api', 'api-key', '');
+    }
     this.socketHandler.setVerifier(verifier);
     return apiKey;
   }
