@@ -201,9 +201,8 @@ describe('Socket.io Communication Integration Tests', () => {
   });
 
   afterEach(async () => {
-    if (socketClient && socketClient.isConnected) {
-      socketClient.disconnect();
-    }
+    // Unconditional: a client that is not connected may still be retrying
+    socketClient.disconnect();
 
     // Wait for cleanup
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -251,8 +250,13 @@ describe('Socket.io Communication Integration Tests', () => {
         timeout: 500
       });
 
-      await expect(invalidClient.connect()).rejects.toThrow();
-      expect(invalidClient.isConnected).toBe(false);
+      try {
+        await expect(invalidClient.connect()).rejects.toThrow();
+        expect(invalidClient.isConnected).toBe(false);
+      } finally {
+        // A failed connect() leaves Socket.IO retrying, which keeps Jest alive
+        invalidClient.disconnect();
+      }
     });
 
     test('should handle disconnection events', async () => {
@@ -647,11 +651,18 @@ describe('Socket.io Communication Integration Tests', () => {
         headers: { 'x-api-key': testApiKey }
       });
 
+      const [{ timeout }] = socketClient.pendingRequests.values();
+      const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+
       // Disconnect immediately
       socketClient.disconnect();
 
       // Request should be rejected due to disconnection
       await expect(requestPromise).rejects.toThrow('Socket disconnected');
+
+      // and its timeout cancelled, so no timer outlives the connection
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(timeout);
+      clearTimeoutSpy.mockRestore();
     });
   });
 

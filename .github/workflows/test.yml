@@ -190,7 +190,7 @@ jobs:
         run: npm ci
       
       - name: Run ESLint
-        run: npx eslint scripts bridge-server
+        run: npx eslint scripts bridge-server tests
 
       - name: Check formatting (Biome)
         run: npm run format:check
