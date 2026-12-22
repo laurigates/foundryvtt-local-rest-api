@@ -58,6 +58,16 @@ export function sessionSocketOptions(session) {
   };
 }
 
+/** An error that says nothing about the credentials: Foundry could not answer. */
+function unavailable(message) {
+  return Object.assign(new Error(message), { type: 'FoundryUnavailable' });
+}
+
+/** An error for a /join response. A 5xx comes from a starting Foundry or its proxy. */
+function joinError(message, status) {
+  return status >= 500 ? unavailable(message) : new Error(message);
+}
+
 export class FoundryAuthenticator extends EventEmitter {
   constructor(options = {}) {
     super();
@@ -95,7 +105,10 @@ export class FoundryAuthenticator extends EventEmitter {
         joinPage.headers.raw?.()['set-cookie'] ?? joinPage.headers.get('set-cookie')
       );
       if (!session) {
-        throw new Error(`No session cookie returned from GET /join (HTTP ${joinPage.status})`);
+        throw joinError(
+          `No session cookie returned from GET /join (HTTP ${joinPage.status})`,
+          joinPage.status
+        );
       }
 
       // Step 2: resolve the user's document id
@@ -126,7 +139,10 @@ export class FoundryAuthenticator extends EventEmitter {
       if (loginResponse.status !== 200 || body?.status !== 'success') {
         const reason =
           (body && (body.message || body.error)) || text.trim().slice(0, 100) || 'no response body';
-        throw new Error(`Login failed (HTTP ${loginResponse.status}): ${reason}`);
+        throw joinError(
+          `Login failed (HTTP ${loginResponse.status}): ${reason}`,
+          loginResponse.status
+        );
       }
 
       // Foundry 14.371 answers a successful login with a new session and
@@ -177,14 +193,17 @@ export class FoundryAuthenticator extends EventEmitter {
         fn(value);
       };
       const timer = setTimeout(
-        () => finish(reject, new Error('Timeout resolving user id via getJoinData')),
+        () => finish(reject, unavailable('Timeout resolving user id via getJoinData')),
         this.resolveTimeout
       );
 
       socket.once('connect_error', (err) =>
         finish(
           reject,
-          new Error(`Socket connection failed while resolving user id: ${err.message}`)
+          Object.assign(
+            new Error(`Socket connection failed while resolving user id: ${err.message}`),
+            { type: 'TransportError' }
+          )
         )
       );
 

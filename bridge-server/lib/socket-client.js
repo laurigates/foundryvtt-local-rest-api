@@ -22,7 +22,6 @@ export class FoundrySocketClient extends EventEmitter {
     this.timeout = options.timeout || 5000;
     this.namespace = options.namespace || 'module.foundryvtt-local-rest-api';
     this.requestTimeout = options.requestTimeout || this.timeout;
-    this.maxRetries = options.maxRetries || 3;
     this.reconnectDelay = options.reconnectDelay || 1000;
 
     // Authentication options
@@ -30,6 +29,7 @@ export class FoundrySocketClient extends EventEmitter {
     this.password = options.password;
     this.userId = options.userId;
     this.worldId = options.worldId;
+    this.userLookupTimeout = options.userLookupTimeout;
 
     this.socket = null;
     this.isConnected = false;
@@ -86,6 +86,13 @@ export class FoundrySocketClient extends EventEmitter {
         'The bridge could not log in to Foundry; Foundry relays nothing to anonymous clients',
         'Check FOUNDRY_USERNAME (or FOUNDRY_USER_ID) and FOUNDRY_PASSWORD',
         'They must name a user of the running world, not a foundryvtt.com account'
+      ];
+    } else if (error.type === 'FoundryUnavailable') {
+      errorInfo.type = 'foundry_unavailable';
+      errorInfo.troubleshooting = [
+        `FoundryVTT, or a proxy in front of it, answered at ${this.foundryUrl} but could not log anyone in`,
+        'Foundry may still be starting, or have no world running',
+        'Check the Foundry log if this lasts'
       ];
     } else if (error.code === 'ECONNREFUSED') {
       errorInfo.type = 'connection_refused';
@@ -189,7 +196,8 @@ export class FoundrySocketClient extends EventEmitter {
           username: this.username,
           password: this.password ?? '',
           userId: this.userId,
-          worldId: this.worldId
+          worldId: this.worldId,
+          resolveTimeout: this.userLookupTimeout
         });
 
         try {
@@ -201,6 +209,9 @@ export class FoundrySocketClient extends EventEmitter {
 
           this.log('info', 'Connecting as authenticated Socket.io client');
         } catch (authError) {
+          // These carry a code or type: Foundry was not reached or could not
+          // answer, so the credentials are not the problem
+          if (authError.code || authError.type) throw authError;
           // Foundry relays module messages only to logged-in users: an
           // anonymous connection would come up and then time out on every request.
           const loginError = new Error(`Could not log in to Foundry: ${authError.message}`);
@@ -360,11 +371,7 @@ export class FoundrySocketClient extends EventEmitter {
     this.socket.on('connect_error', (error) => {
       const errorInfo = this.categorizeError(error);
       this.log('error', `Connection error - ${errorInfo.type}: ${error.message}`);
-      this.retryCount++;
-      if (this.retryCount >= this.maxRetries) {
-        this.log('error', `Max retries (${this.maxRetries}) exceeded`);
-        this.emit('max_retries_exceeded', error);
-      }
+      this.retryCount++; // Socket.IO keeps trying, without a limit
     });
 
     // Listen for API responses from the FoundryVTT module. Foundry's server
@@ -612,7 +619,7 @@ export class FoundrySocketClient extends EventEmitter {
         connectionAttempts: this.connectionAttempts,
         lastConnectionAttempt: this.lastConnectionAttempt,
         retryCount: this.retryCount,
-        maxRetries: this.maxRetries,
+        maxRetries: null, // no limit; the field is part of the public response
         pendingRequests: this.pendingRequests.size,
         uptime: this.socket?.connected ? Date.now() - (this.socket.auth?.timestamp || 0) : 0
       },

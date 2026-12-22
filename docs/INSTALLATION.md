@@ -144,7 +144,6 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
 | `CORS_ORIGIN` | `*` | CORS origin policy |
 | `LOG_LEVEL` | `info` | Logging level (debug, info, warn, error) |
 | `FOUNDRY_NAMESPACE` | `module.foundryvtt-local-rest-api` | Socket.io namespace |
-| `MAX_RETRIES` | `3` | Connection retry attempts |
 | `RECONNECT_DELAY` | `1000` | Reconnection delay (ms) |
 
 ### Security Configuration
