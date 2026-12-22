@@ -39,7 +39,9 @@ function fakeFoundry() {
     });
   });
 
-  const io = new Server(http);
+  const io = new Server(http, {
+    allowRequest: (_req, callback) => callback(null, !foundry.refuseSockets)
+  });
   io.on('connection', (socket) => {
     const session = /session=(\w+)/.exec(socket.handshake.headers.cookie ?? '')?.[1];
     const userId = sessions.get(session) ?? null;
@@ -118,6 +120,20 @@ describe('bridge login to Foundry', () => {
       message: expect.stringContaining('JOIN.ErrorInvalidPassword')
     });
     expect(client.socket).toBeNull();
+  });
+
+  test('an unreachable Foundry is reported as that, not as a failed login', async () => {
+    client.foundryUrl = 'http://127.0.0.1:1';
+    await expect(client.connect()).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+    expect(client.lastError.type).toBe('connection_refused');
+  });
+
+  test('a user lookup the network blocks is reported as a transport error', async () => {
+    client.userId = undefined;
+    client.username = 'Bridge';
+    foundry.refuseSockets = true;
+    await expect(client.connect()).rejects.toThrow('while resolving user id');
+    expect(client.lastError.type).toBe('transport_error');
   });
 
   test('logs in again after Foundry forgets the session', async () => {

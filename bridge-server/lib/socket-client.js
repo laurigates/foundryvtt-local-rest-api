@@ -201,6 +201,9 @@ export class FoundrySocketClient extends EventEmitter {
 
           this.log('info', 'Connecting as authenticated Socket.io client');
         } catch (authError) {
+          // Network errors carry a code or type: Foundry was not reached, so
+          // the credentials are not the problem
+          if (authError.code || authError.type) throw authError;
           // Foundry relays module messages only to logged-in users: an
           // anonymous connection would come up and then time out on every request.
           const loginError = new Error(`Could not log in to Foundry: ${authError.message}`);
@@ -360,11 +363,7 @@ export class FoundrySocketClient extends EventEmitter {
     this.socket.on('connect_error', (error) => {
       const errorInfo = this.categorizeError(error);
       this.log('error', `Connection error - ${errorInfo.type}: ${error.message}`);
-      this.retryCount++;
-      if (this.retryCount >= this.maxRetries) {
-        this.log('error', `Max retries (${this.maxRetries}) exceeded`);
-        this.emit('max_retries_exceeded', error);
-      }
+      this.retryCount++; // Socket.IO keeps trying, without a limit
     });
 
     // Listen for API responses from the FoundryVTT module. Foundry's server

@@ -184,7 +184,10 @@ export class FoundryAuthenticator extends EventEmitter {
       socket.once('connect_error', (err) =>
         finish(
           reject,
-          new Error(`Socket connection failed while resolving user id: ${err.message}`)
+          Object.assign(
+            new Error(`Socket connection failed while resolving user id: ${err.message}`),
+            { type: 'TransportError' }
+          )
         )
       );
 
