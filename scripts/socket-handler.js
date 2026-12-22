@@ -1,6 +1,6 @@
 /**
  * Socket Message Handler for Foundry Local REST API v13+
- * Routes socket messages with enhanced security and v13 Query System support
+ * Authenticates, validates and routes messages from the bridge server
  */
 
 import { AuthManager } from './auth.js';
@@ -43,56 +43,6 @@ export class SocketMessageHandler {
       diagnostics: new DiagnosticsAPI(),
       compendium: new CompendiumAPI()
     };
-
-    // Register v13 Query handlers for RPC-style communication
-    // Only register if game.socket exists (not in test environment)
-    if (typeof game !== 'undefined' && game?.socket) {
-      this.registerQueryHandlers();
-    }
-  }
-
-  /**
-   * Register FoundryVTT v13 Query System handlers
-   * This provides a more reliable RPC mechanism with timeout support
-   */
-  registerQueryHandlers() {
-    // Register in CONFIG for v13 Query System
-    if (typeof CONFIG !== 'undefined') {
-      CONFIG.foundryvtt_local_rest_api = {
-        queryHandlers: {
-          'api.request': this.handleQueryRequest.bind(this)
-        }
-      };
-    }
-
-    // The module socket listener is owned by FoundryLocalRestAPI.setupSocketHandlers,
-    // which respects the enable-api setting and sends the response. Registering
-    // handleMessage here as well ran every request twice and discarded one result.
-  }
-
-  /**
-   * Handle v13 Query System requests with timeout and user targeting
-   * @param {Object} request - The query request
-   * @param {User} user - The user making the request
-   * @returns {Promise} Query response
-   */
-  async handleQueryRequest(request, user) {
-    // Validate user permissions at the query level
-    if (!user || user.role < USER.PERMISSIONS.PLAYER) {
-      throw new Error('Insufficient permissions for API access');
-    }
-
-    // Process through standard message handler with user context
-    const response = await this.handleMessage({
-      ...request,
-      _queryUser: user // Attach user for permission checking
-    });
-
-    if (!response.success) {
-      throw new Error(response.message || response.error);
-    }
-
-    return response.data;
   }
 
   /**
@@ -114,8 +64,7 @@ export class SocketMessageHandler {
       auth,
       params = {},
       query = {}, // Bridge server sends query separately
-      body = {},
-      _queryUser // User from v13 Query System
+      body = {}
     } = data;
 
     // Map endpoint to type if needed
@@ -141,17 +90,17 @@ export class SocketMessageHandler {
         return this.createSuccessResponse(requestId, {
           status: 'ok',
           module: 'foundryvtt-local-rest-api',
-          version: '2.0.0', // Updated for v13
+          version: game.modules.get('foundryvtt-local-rest-api')?.version ?? null,
           foundry: game.version,
           system: game.system.version,
           world: game.world.id,
           v13Features: true,
-          querySystemEnabled: !!CONFIG.foundryvtt_local_rest_api?.queryHandlers
+          querySystemEnabled: false
         });
       }
 
-      // Get requesting user (from query system or current user)
-      const user = _queryUser || game.user;
+      // Requests run with the permissions of the GM whose client answers
+      const user = game.user;
 
       // Authenticate request
       if (!this.authenticate(auth, user)) {
@@ -740,41 +689,5 @@ export class SocketMessageHandler {
       const info = additionalInfo ? ` - ${additionalInfo}` : '';
       console.log(`Foundry Local REST API | ${type} ${userInfo} (${authStatus})${info}`);
     }
-  }
-
-  /**
-   * Use v13's Query System to invoke API on specific user
-   * @param {string} userId - Target user ID
-   * @param {Object} request - API request
-   * @param {number} timeout - Timeout in milliseconds
-   * @returns {Promise} Query response
-   */
-  static async queryUser(userId, request, timeout = 5000) {
-    // v13 Query System with timeout support
-    const user = game.users.get(userId);
-    if (!user) {
-      throw new Error(`User ${userId} not found`);
-    }
-
-    return new Promise((resolve, reject) => {
-      const timeoutId = setTimeout(() => {
-        reject(new Error(`Query timeout after ${timeout}ms`));
-      }, timeout);
-
-      // Use v13's query system
-      game.socket.emit('module.foundryvtt-local-rest-api', {
-        type: 'query',
-        target: userId,
-        request,
-        callback: (response) => {
-          clearTimeout(timeoutId);
-          if (response.success) {
-            resolve(response);
-          } else {
-            reject(new Error(response.message || response.error));
-          }
-        }
-      });
-    });
   }
 }

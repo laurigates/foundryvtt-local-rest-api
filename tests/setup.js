@@ -59,9 +59,6 @@ global.game = {
 global.CONFIG = {
   debug: {
     hooks: false
-  },
-  foundryvtt_local_rest_api: {
-    queryHandlers: {}
   }
 };
 
