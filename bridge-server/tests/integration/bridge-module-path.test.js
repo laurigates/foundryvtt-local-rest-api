@@ -31,9 +31,11 @@ import {
   isResponseMessage,
   responseEmitArgs
 } from '../../../scripts/socket-routing.js';
+import { GM_ID, serveWorld } from '../helpers/foundry-users.js';
 import { listenLoopback, close } from '../helpers/loopback.js';
 
 const API_KEY = 'test-api-key-bridge-module';
+const BRIDGE_USER = 'aaaaBridgeUser01';
 
 function actor(id, name, type) {
   return {
@@ -100,9 +102,9 @@ function installGame() {
 }
 
 /** A bridge app whose socket is wired straight to a module handler. */
-function bridgeWithModule() {
+async function bridgeWithModule() {
   const moduleHandler = new SocketMessageHandler();
-  moduleHandler.setApiKey(API_KEY);
+  moduleHandler.setVerifier(await moduleHandler.authManager.deriveVerifier(API_KEY));
 
   const socket = new EventEmitter();
   socket.connected = true;
@@ -110,14 +112,16 @@ function bridgeWithModule() {
   // The module's listener: answer requests, ignore responses (including its own).
   socket.on(SOCKET_NAME, async (data) => {
     if (isResponseMessage(data)) return;
-    const response = await moduleHandler.handleMessage(data);
+    const response = await moduleHandler.handleMessage(data, BRIDGE_USER);
     const [event, payload] = responseEmitArgs(response);
-    socket.emit(event, payload);
+    socket.emit(event, payload, GM_ID);
   });
+  serveWorld(socket);
 
   const client = new FoundrySocketClient({
     foundryUrl: 'http://fvtt:30000',
     apiKey: API_KEY,
+    userId: BRIDGE_USER,
     requestTimeout: 1000
   });
   client.socket = socket;
@@ -148,7 +152,7 @@ describe('bridge to module path', () => {
   beforeEach(async () => {
     installGame();
     let app;
-    ({ app, client, moduleHandler } = bridgeWithModule());
+    ({ app, client, moduleHandler } = await bridgeWithModule());
     server = await listenLoopback(app);
   });
 
@@ -329,7 +333,8 @@ describe('bridge to module path', () => {
       ['get', '/api/diagnostics/errors'],
       ['get', '/api/compendium/search']
     ])('%s %s answers 401 when the module rejects the API key', async (method, path) => {
-      moduleHandler.setApiKey('a-different-key');
+      const { authManager } = moduleHandler;
+      moduleHandler.setVerifier(await authManager.deriveVerifier('a-different-key'));
 
       const res =
         method === 'post'

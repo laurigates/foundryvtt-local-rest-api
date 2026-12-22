@@ -1,0 +1,90 @@
+name: Bridge Server Image
+
+# Publishes bridge-server/ to ghcr.io/laurigates/foundryvtt-local-rest-api-bridge.
+# The release PR builds and scans :next-X.Y.Z; the vX.Y.Z tag that release-please
+# pushes when the PR merges promotes that image to X.Y.Z, X.Y, X and latest. The
+# release job scans again and publishes nothing on a fixable HIGH or CRITICAL.
+#
+# The bridge exits without API_KEY after loading every import, so that message
+# shows the image starts and its dependencies resolve, without a Foundry server.
+
+on:
+  pull_request:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A cancelled tag run could leave a release without its image
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Build image (no push)
+    # Every PR that `build` below does not take, forks included
+    if: >-
+      github.event_name == 'pull_request' &&
+      !(startsWith(github.head_ref, 'release-please--') &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build
+        run: docker build -t bridge:check bridge-server
+
+      - name: Smoke test
+        run: |
+          out="$(docker run --rm bridge:check 2>&1 || true)"
+          echo "$out"
+          grep -q 'API_KEY environment variable is required' <<<"$out"
+
+  build:
+    name: Build release image
+    # Same repository only: a fork's token cannot push packages
+    if: >-
+      github.event_name == 'pull_request' &&
+      startsWith(github.head_ref, 'release-please--') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    uses: laurigates/.github/.github/workflows/reusable-container-build.yml@main
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      image-name: laurigates/foundryvtt-local-rest-api-bridge
+      context: bridge-server
+      dockerfile: bridge-server/Dockerfile
+      platforms: linux/amd64,linux/arm64
+      cache-scope: bridge
+      smoke-test-platform: linux/amd64
+      smoke-test-command: |
+        out="$(docker run --rm "$SMOKE_IMAGE" 2>&1 || true)"
+        echo "$out"
+        grep -q 'API_KEY environment variable is required' <<<"$out"
+
+  release:
+    name: Publish release image
+    if: github.event_name == 'push'
+    uses: laurigates/.github/.github/workflows/reusable-container-release.yml@main
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      actions: read
+    with:
+      image-name: laurigates/foundryvtt-local-rest-api-bridge
+      tag-prefix: v
+      context: bridge-server
+      dockerfile: bridge-server/Dockerfile
+      platforms: linux/amd64,linux/arm64
+      cache-scope: bridge
+      smoke-test-platform: linux/amd64
+      smoke-test-command: |
+        out="$(docker run --rm "$SMOKE_IMAGE" 2>&1 || true)"
+        echo "$out"
+        grep -q 'API_KEY environment variable is required' <<<"$out"

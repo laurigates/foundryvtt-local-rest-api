@@ -14,7 +14,7 @@ A purely local REST API for FoundryVTT: HTTP endpoints for actors, items, scenes
    ```
    https://github.com/laurigates/foundryvtt-local-rest-api/releases/latest/download/module.json
    ```
-2. Enable the module in your world, then turn on **Enable REST API** in the module settings and copy the generated API key.
+2. Enable the module in your world, then turn on **Enable REST API** in the module settings. Open **API Configuration** there, generate an API key and copy it; it is shown once. The Gamemaster's browser must open Foundry over HTTPS or on `localhost`.
 3. Start the bridge server and call it:
 
 ```bash

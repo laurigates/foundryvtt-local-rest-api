@@ -167,7 +167,7 @@ describe('read checks through SocketMessageHandler (#50)', () => {
       settings: { get: jest.fn().mockReturnValue(false) }
     };
     handler = new SocketMessageHandler();
-    handler.setApiKey(API_KEY);
+    handler.authenticate = async (message) => message;
   });
 
   async function get(type, id) {

@@ -79,7 +79,7 @@ curl -H "x-api-key: YOUR_API_KEY" http://localhost:3030/api/actors
 
 1. Enable the FoundryVTT Local REST API module in your world
 2. Go to Module Settings → FoundryVTT Local REST API → Configuration
-3. Copy the generated API key
+3. Generate an API key and copy it; it is shown once
 4. Use it in your `.env` file or pass as environment variable
 
 ## API Endpoints
@@ -192,15 +192,15 @@ pm2 startup
 
 ### Using Docker (Standalone)
 
-```dockerfile
-FROM node:24-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY . .
-EXPOSE 3030
-CMD ["npm", "start"]
+Releases after 2.3.5 publish an image:
+
+```bash
+docker run -d -p 127.0.0.1:3030:3030 --env-file .env \
+  ghcr.io/laurigates/foundryvtt-local-rest-api-bridge:latest
 ```
+
+To build it yourself, run `docker build -t foundry-bridge bridge-server`
+from the repository root.
 
 ### Using Docker Compose (Recommended)
 

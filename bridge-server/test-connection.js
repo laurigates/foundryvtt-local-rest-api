@@ -110,10 +110,7 @@ async function testConnection() {
   log('info', `${colors.bright}FoundryVTT Bridge Server Connection Test${colors.reset}`);
   log('info', '='.repeat(50));
   log('info', `FoundryVTT URL: ${options.foundryUrl}`);
-  log(
-    'info',
-    `API Key: ${options.apiKey ? options.apiKey.substring(0, 10) + '...' : colors.red + 'NOT SET' + colors.reset}`
-  );
+  log('info', `API Key: ${options.apiKey ? 'set' : colors.red + 'NOT SET' + colors.reset}`);
   log('info', `Timeout: ${options.timeout}ms`);
   log('info', '='.repeat(50));
   console.log();

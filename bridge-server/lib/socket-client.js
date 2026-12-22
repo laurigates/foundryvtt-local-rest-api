@@ -6,6 +6,8 @@
 import { io } from 'socket.io-client';
 import { EventEmitter } from 'events';
 import { FoundryAuthenticator } from './foundry-auth.js';
+import { GamemasterList } from './gamemasters.js';
+import { signRequest, signingKey } from './request-signer.js';
 
 export class FoundrySocketClient extends EventEmitter {
   constructor(options = {}) {
@@ -31,6 +33,7 @@ export class FoundrySocketClient extends EventEmitter {
     this.requestCounter = 0;
     this.retryCount = 0;
     this.authenticator = null;
+    this.gamemasters = new GamemasterList();
 
     // Error tracking
     this.lastError = null;
@@ -266,7 +269,8 @@ export class FoundrySocketClient extends EventEmitter {
       }
 
       // Reject all pending requests
-      for (const { reject } of this.pendingRequests.values()) {
+      for (const { timeout, reject } of this.pendingRequests.values()) {
+        clearTimeout(timeout);
         reject(new Error('Socket disconnected'));
       }
       this.pendingRequests.clear();
@@ -295,20 +299,22 @@ export class FoundrySocketClient extends EventEmitter {
       }
     });
 
+    // Load the Gamemasters ahead of the first response, on reconnections too
+    this.socket.on('connect', () => {
+      this.gamemasters.reset();
+      if (!this.authenticator?.isAuthenticated) return;
+      this.gamemasters.load(this.socket).catch((error) => this.log('warn', error.message));
+    });
+
     // Listen for API responses from the FoundryVTT module. Foundry's server
     // relays only the `module.<id>` event itself, so the module answers on the
     // request event and marks the message `isResponse`. Requests broadcast by
-    // other clients arrive here too and are ignored.
-    this.socket.on(this.namespace, (data) => {
+    // other clients arrive here too and are ignored. The server adds the
+    // sender's user id, which the sender cannot choose.
+    this.socket.on(this.namespace, (data, senderId) => {
       if (data && data.isResponse === true) {
-        this.handleApiResponse(data);
+        this.handleApiResponse(data, senderId);
       }
-    });
-
-    // Older module builds answered on `<namespace>.response`, which a real
-    // Foundry server never relays; kept for direct Socket.IO test servers.
-    this.socket.on(`${this.namespace}.response`, (data) => {
-      this.handleApiResponse(data);
     });
 
     // Listen for general errors
@@ -320,9 +326,13 @@ export class FoundrySocketClient extends EventEmitter {
   }
 
   /**
-   * Handle API response from FoundryVTT module
+   * Handle API response from FoundryVTT module.
+   *
+   * Players see each request and could answer it first with false data, so a
+   * response from anyone but a Gamemaster is ignored and the request keeps
+   * waiting for the real one.
    */
-  handleApiResponse(data) {
+  async handleApiResponse(data, senderId) {
     const { requestId, success, result, data: responseData, error, message } = data;
 
     if (!requestId) {
@@ -330,15 +340,38 @@ export class FoundrySocketClient extends EventEmitter {
       return;
     }
 
-    const pendingRequest = this.pendingRequests.get(requestId);
-    if (!pendingRequest) {
+    if (!this.pendingRequests.has(requestId)) {
       this.log('warn', `No pending request found for ID: ${requestId}`);
+      return;
+    }
+
+    let fromGamemaster = false;
+    let loadError = null;
+    try {
+      fromGamemaster = await this.gamemasters.includes(this.socket, senderId);
+    } catch (err) {
+      loadError = err;
+    }
+
+    // It may have been answered or timed out while the users loaded
+    const pendingRequest = this.pendingRequests.get(requestId);
+    if (!pendingRequest) return;
+
+    if (!fromGamemaster && !loadError) {
+      this.log('warn', `Ignored a response to ${requestId} from ${senderId}, not a Gamemaster`);
       return;
     }
 
     // Remove from pending requests
     this.pendingRequests.delete(requestId);
     clearTimeout(pendingRequest.timeout);
+
+    if (loadError) {
+      pendingRequest.reject(
+        new Error(`Cannot tell whether a Gamemaster answered: ${loadError.message}`)
+      );
+      return;
+    }
 
     // Resolve or reject based on response
     if (success) {
@@ -367,18 +400,23 @@ export class FoundrySocketClient extends EventEmitter {
     // Extract route parameters from endpoint
     const routeParams = this.extractRouteParams(endpoint);
 
-    const requestData = {
-      type,
-      requestId,
-      auth: {
-        apiKey: options.headers?.['x-api-key'] || this.apiKey || process.env.API_KEY
+    // Foundry relays this message to every connected client, players included,
+    // so it is signed with the API key and never carries it (ADR-0008).
+    const apiKey = options.headers?.['x-api-key'] || this.apiKey || process.env.API_KEY;
+    if (!apiKey) throw new Error('No API key configured to sign requests with');
+    const requestData = signRequest(
+      signingKey(apiKey),
+      {
+        type,
+        requestId,
+        params: {
+          query: options.query || {},
+          params: routeParams || {}
+        },
+        body: options.body || null
       },
-      params: {
-        query: options.query || {},
-        params: routeParams || {}
-      },
-      body: options.body || null
-    };
+      this.authenticator?.userId ?? this.userId ?? null
+    );
 
     // Create promise for response
     return new Promise((resolve, reject) => {

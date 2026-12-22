@@ -104,8 +104,10 @@ ADR before proposing a change, and propose the change as a new ADR first.
 - **`compatibility.verified` names a build the module has run on**, never one
   it was only read against; `minimum`/`maximum` are Foundry generations.
   [ADR-0002](docs/adrs/0002-v14-port-and-verified-compatibility.md).
-- **One world-scope API key**, validated by the module.
-  [ADR-0005](docs/adrs/0005-shared-world-api-key.md).
+- **One API key per world, never stored or sent where players can see it.**
+  World settings and module socket messages reach every client. The bridge
+  signs requests with the key; the module holds only the public half.
+  [ADR-0008](docs/adrs/0008-signed-requests-public-verifier.md).
 - **This is the canonical companion module for foundryvtt-mcp.** The MCP's
   *REST-only mode* is deprecated; this bridge is not. In the MCP's dual mode
   it supplies prepared values, Foundry's dice engine, compendium search and
@@ -177,7 +179,7 @@ zip -r foundryvtt-local-rest-api.zip . -x "*.git*" "node_modules/*" "bridge-serv
 ### Authentication
 - **Header Method**: `x-api-key: YOUR_API_KEY`
 - **Bearer Token**: `Authorization: Bearer YOUR_API_KEY`
-- **API Key**: Auto-generated 256-bit cryptographically secure key
+- **API Key**: 256-bit random key, generated and shown once in the module's API Configuration window
 
 ### Response Format
 ```javascript
@@ -205,7 +207,7 @@ zip -r foundryvtt-local-rest-api.zip . -x "*.git*" "node_modules/*" "bridge-serv
 
 ### Security Measures
 - **Cryptographic API Keys**: 256-bit secure random generation
-- **Timing Attack Prevention**: Constant-time key comparison
+- **Signed Requests**: The bridge signs each request (Ed25519); the module stores only the public key
 - **Input Validation**: Comprehensive request validation
 - **Error Handling**: No sensitive data exposure in errors
 - **Request Logging**: Optional debugging with privacy controls
@@ -216,7 +218,7 @@ zip -r foundryvtt-local-rest-api.zip . -x "*.git*" "node_modules/*" "bridge-serv
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
 | **Enable REST API** | Boolean | `false` | Turn API server on/off |
-| **API Key** | String | _(generated)_ | Authentication key |
+| **API Key** | String | _(none)_ | Public half of the key; set from API Configuration |
 | **Log API Requests** | Boolean | `false` | Debug request logging |
 
 ### Environment Variables (Build-time)
@@ -280,6 +282,7 @@ actors = response.json()
 
 **Build & CI:**
 - `.github/workflows/test.yml` - CI/CD pipeline with tests
+- `.github/workflows/container.yml` - Builds, scans and publishes the bridge image to GHCR on release
 - `jest.config.js` - Test configuration (both components)
 
 ### Generated/Ignored Files

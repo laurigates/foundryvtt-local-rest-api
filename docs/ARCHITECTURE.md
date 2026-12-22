@@ -72,14 +72,8 @@ Messages between bridge server and FoundryVTT module follow this structure:
 {
   type: "actors.search",        // Category.action format
   requestId: "uuid-v4",         // Unique request identifier
-  auth: {
-    apiKey: "api-key-here"      // Authentication credential
-  },
-  params: {
-    query: {...},               // Query parameters
-    params: {...}               // Route parameters
-  },
-  body: {...}                   // Request body (for POST requests)
+  signed: "{...}",              // JSON text of {type, requestId, params, body, senderId}
+  signature: "base64url"        // Ed25519 signature of `signed` (ADR-0008)
 }
 
 // Response Message
@@ -95,11 +89,10 @@ Messages between bridge server and FoundryVTT module follow this structure:
 ### Authentication Flow
 
 1. **API Key Generation**: FoundryVTT module generates cryptographically secure 256-bit API key
-2. **Key Storage**: API key stored in FoundryVTT world settings
+2. **Key Storage**: The module stores only the public half of the key; the key is shown once
 3. **Bridge Configuration**: User configures bridge server with same API key
 4. **Request Authentication**: Bridge server validates API key in HTTP headers
-5. **Socket Authentication**: FoundryVTT module re-validates API key for security
-6. **Constant-Time Comparison**: Both components use timing-attack-resistant key validation
+5. **Socket Authentication**: Bridge server signs each request; the module verifies the signature and the sender ([ADR-0008](adrs/0008-signed-requests-public-verifier.md))
 
 ### Error Handling Strategy
 
@@ -129,9 +122,9 @@ Messages between bridge server and FoundryVTT module follow this structure:
 
 ### API Key Security
 - **Generation**: Cryptographically secure random bytes (256-bit)
-- **Storage**: World-level settings in FoundryVTT (encrypted at rest)
+- **Storage**: Only the public half, in a world setting every client can read
 - **Transmission**: HTTPS recommended for production
-- **Validation**: Constant-time comparison prevents timing attacks
+- **Validation**: Constant-time comparison in the bridge, Ed25519 signatures between bridge and module
 - **Rotation**: Manual rotation through FoundryVTT module settings
 
 ### Network Security

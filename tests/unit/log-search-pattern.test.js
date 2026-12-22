@@ -161,7 +161,7 @@ describe('diagnostics.search through SocketMessageHandler', () => {
       settings: { get: jest.fn().mockReturnValue(false) }
     };
     const handler = new SocketMessageHandler();
-    handler.setApiKey('k');
+    handler.authenticate = async (message) => message;
     const searchLogs = jest.spyOn(handler.handlers.diagnostics, 'searchLogs');
 
     const response = await handler.handleMessage({
@@ -186,7 +186,7 @@ describe('a search that runs out of time, through SocketMessageHandler', () => {
       settings: { get: jest.fn().mockReturnValue(false) }
     };
     const handler = new SocketMessageHandler();
-    handler.setApiKey('k');
+    handler.authenticate = async (message) => message;
     handler.handlers.diagnostics.runSearch = () => Promise.reject(new SearchTimeoutError(2000));
 
     const response = await handler.handleMessage({
