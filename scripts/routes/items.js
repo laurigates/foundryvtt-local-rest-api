@@ -247,8 +247,13 @@ export class ItemsAPI {
     const system = item.system || {};
     const properties = {};
 
-    // A Set of property keys (dnd5e 3+)
-    for (const key of system.properties ?? []) {
+    // A Set of property keys since dnd5e 3, an object of booleans before
+    const source = system.properties ?? [];
+    const keys =
+      typeof source[Symbol.iterator] === 'function'
+        ? source
+        : Object.keys(source).filter((key) => source[key]);
+    for (const key of keys) {
       properties[key] = true;
     }
 
@@ -429,9 +434,10 @@ export class ItemsAPI {
         supply: system.materials?.supply || 0
       },
       preparation: {
-        // `prepared` is 0, 1 or 2 (always prepared)
-        mode: system.prepared === 2 ? 'always' : system.method || '',
-        prepared: Boolean(system.prepared)
+        // dnd5e 5+: `prepared` is 0, 1 or 2 (always prepared) and `method`
+        // replaces `preparation.mode`
+        mode: system.prepared === 2 ? 'always' : (system.method ?? system.preparation?.mode ?? ''),
+        prepared: Boolean(system.prepared ?? system.preparation?.prepared)
       },
       scaling: {
         mode,

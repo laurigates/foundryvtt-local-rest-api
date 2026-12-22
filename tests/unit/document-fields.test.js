@@ -115,6 +115,11 @@ describe('item details from dnd5e 6.x data', () => {
     expect(detail.weapon).toBeNull();
   });
 
+  test('properties stored as an object of booleans, as before dnd5e 3', () => {
+    const rapier = item('weapon', { properties: { fin: true, hvy: false } });
+    expect(api.formatItemDetail(rapier).properties).toEqual({ fin: true });
+  });
+
   test('equipment without an armor class is not armor', () => {
     const ring = item('equipment', { type: { value: 'ring' }, armor: { value: null, dex: null } });
     const detail = api.formatItemDetail(ring);
@@ -219,6 +224,25 @@ describe('item details from dnd5e 6.x data', () => {
       mode: 'spell',
       prepared: false
     });
+  });
+
+  test.each([
+    [{ mode: 'prepared', prepared: true }],
+    [{ mode: 'always', prepared: false }]
+  ])('spell preparation %j from before dnd5e 5 is kept', (preparation) => {
+    const spell = item('spell', { level: 1, preparation });
+    expect(api.formatItemDetail(spell).spell.preparation).toEqual(preparation);
+  });
+
+  test('the deprecated preparation getter is not read when its successors exist', () => {
+    const system = { level: 1, method: 'spell', prepared: 1 };
+    const getter = jest.fn();
+    Object.defineProperty(system, 'preparation', { get: getter });
+    expect(api.formatItemDetail(item('spell', system)).spell.preparation).toEqual({
+      mode: 'spell',
+      prepared: true
+    });
+    expect(getter).not.toHaveBeenCalled();
   });
 
   test('an item from a system without these fields still formats', () => {
