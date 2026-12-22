@@ -280,6 +280,7 @@ actors = response.json()
 
 **Build & CI:**
 - `.github/workflows/test.yml` - CI/CD pipeline with tests
+- `.github/workflows/container.yml` - Builds, scans and publishes the bridge image to GHCR on release
 - `jest.config.js` - Test configuration (both components)
 
 ### Generated/Ignored Files

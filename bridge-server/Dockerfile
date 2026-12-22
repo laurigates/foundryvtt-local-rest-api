@@ -16,6 +16,14 @@ LABEL org.opencontainers.image.source="https://github.com/laurigates/foundryvtt-
 
 ENV NODE_ENV=production
 
+# The bridge runs on node alone. Dropping the package managers also drops their
+# bundled dependencies, which the image scan would report; the upgrade picks up
+# Alpine fixes newer than the base image.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+       /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 WORKDIR /app
 
 # Application files and dependencies, owned by the unprivileged `node` user
