@@ -22,6 +22,10 @@ function fakeFoundry() {
 
   const http = createServer((req, res) => {
     if (req.url !== '/join') return;
+    if (foundry.failing === req.method) {
+      res.statusCode = 503;
+      return res.end('starting');
+    }
     const session = `s${++count}`;
     res.setHeader('Set-Cookie', `session=${session}; Path=/`);
     if (req.method === 'GET') return res.end();
@@ -134,6 +138,20 @@ describe('bridge login to Foundry', () => {
     foundry.refuseSockets = true;
     await expect(client.connect()).rejects.toThrow('while resolving user id');
     expect(client.lastError.type).toBe('transport_error');
+  });
+
+  test.each(['GET', 'POST'])('HTTP 503 on %s /join is not a refused login', async (method) => {
+    foundry.failing = method;
+    await expect(client.connect()).rejects.toThrow('HTTP 503');
+    expect(client.lastError.type).toBe('foundry_unavailable');
+  });
+
+  test('a user lookup without an answer is not a refused login', async () => {
+    client.userId = undefined;
+    client.username = 'Bridge';
+    client.userLookupTimeout = 50; // the double never answers getJoinData
+    await expect(client.connect()).rejects.toThrow('Timeout resolving user id');
+    expect(client.lastError.type).toBe('foundry_unavailable');
   });
 
   test('logs in again after Foundry forgets the session', async () => {
