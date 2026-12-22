@@ -184,14 +184,14 @@ describe('Message Contract', () => {
 - Prefer test doubles over complex mocks
 
 ### FoundryVTT Mocks
-```javascript
-import { createMockGame, MockActor } from '../mocks/foundry-mocks.js';
+Each test file builds the smallest `game` it needs:
 
-const game = createMockGame({
-  actors: [
-    new MockActor({ name: 'Test Actor', type: 'character' })
-  ]
-});
+```javascript
+global.game = {
+  user: { id: 'user123', role: 4, isGM: true },
+  actors: new Map([['a1', { id: 'a1', name: 'Test Actor', type: 'character' }]]),
+  settings: { get: jest.fn().mockReturnValue('test-api-key') }
+};
 ```
 
 ### Socket.io Mocks
