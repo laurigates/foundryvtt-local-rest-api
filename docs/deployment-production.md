@@ -193,8 +193,6 @@ From #5; read them before exposing the bridge anywhere:
   login fails it falls back to an anonymous socket, which receives nothing;
   every request then times out. Check the bridge log for the login result
   first.
-- **Dice roll reasons reach chat HTML unescaped** when `sendToChat` is set.
-  Do not pass untrusted text as a roll reason.
 
 ## Updating
 
