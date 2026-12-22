@@ -24,7 +24,11 @@ concurrency:
 jobs:
   check:
     name: Build image (no push)
-    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--')
+    # Every PR that `build` below does not take, forks included
+    if: >-
+      github.event_name == 'pull_request' &&
+      !(startsWith(github.head_ref, 'release-please--') &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
