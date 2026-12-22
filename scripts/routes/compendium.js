@@ -17,7 +17,7 @@ function lower(value) {
  * not null: clients validate `img` and `system.*` as optional strings and
  * numbers.
  */
-export function formatCompendiumEntry(pack, entry) {
+function formatCompendiumEntry(pack, entry) {
   const result = {
     compendiumId: pack.collection,
     itemId: entry._id,
@@ -49,7 +49,7 @@ export function formatCompendiumEntry(pack, entry) {
 /**
  * Whether an index entry passes the search filters.
  */
-export function matchesCompendiumFilters(pack, entry, filters) {
+function matchesCompendiumFilters(pack, entry, filters) {
   const { query, packType, itemType, spellLevel, source } = filters;
   if (query && !lower(entry.name).includes(lower(query))) return false;
   if (packType && lower(pack.documentName) !== lower(packType)) return false;

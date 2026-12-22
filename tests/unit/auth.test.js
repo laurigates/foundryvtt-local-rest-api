@@ -59,7 +59,7 @@ describe('FoundryVTT Module AuthManager', () => {
       // Mock the specific instance used by AuthManager
       const mockGetRandomValues = jest.spyOn(global.crypto, 'getRandomValues');
 
-      const apiKey = authManager.generateApiKey();
+      authManager.generateApiKey();
 
       expect(mockGetRandomValues).toHaveBeenCalledWith(expect.any(Uint8Array));
       expect(mockGetRandomValues).toHaveBeenCalledTimes(1);
@@ -302,7 +302,6 @@ describe('FoundryVTT Module AuthManager', () => {
 
     test('should use XOR operation for comparison', () => {
       // Create spy on charCodeAt to verify XOR logic
-      const originalCharCodeAt = String.prototype.charCodeAt;
       const charCodeAtSpy = jest.spyOn(String.prototype, 'charCodeAt');
 
       authManager.constantTimeEquals('ab', 'ac');
@@ -427,7 +426,7 @@ describe('FoundryVTT Module AuthManager', () => {
     test('should use cryptographically secure random generation', () => {
       const mockGetRandomValues = jest.spyOn(global.crypto, 'getRandomValues');
 
-      const apiKey = authManager.generateApiKey();
+      authManager.generateApiKey();
 
       // Verify crypto.getRandomValues was used
       expect(mockGetRandomValues).toHaveBeenCalledWith(expect.any(Uint8Array));

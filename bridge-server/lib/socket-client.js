@@ -266,7 +266,8 @@ export class FoundrySocketClient extends EventEmitter {
       }
 
       // Reject all pending requests
-      for (const { reject } of this.pendingRequests.values()) {
+      for (const { timeout, reject } of this.pendingRequests.values()) {
+        clearTimeout(timeout);
         reject(new Error('Socket disconnected'));
       }
       this.pendingRequests.clear();
