@@ -2,7 +2,31 @@
  * Items API endpoints for the Foundry Local REST API
  */
 
-import { formatSource } from './actors.js';
+import { formatSource, hasSpellProperty } from './actors.js';
+
+/**
+ * An item's dnd5e activities. Since dnd5e 4 these carry what used to be item
+ * fields: attack, damage, activation, target and consumption.
+ * @param {object} system
+ * @returns {object[]}
+ */
+function activitiesOf(system) {
+  const activities = system.activities;
+  return activities && typeof activities[Symbol.iterator] === 'function'
+    ? Array.from(activities)
+    : [];
+}
+
+/**
+ * @param {object[]} activities
+ * @returns {object[]} Every damage or healing part, in activity order
+ */
+function damagePartsOf(activities) {
+  return activities.flatMap((activity) => [
+    ...(activity.damage?.parts ?? []),
+    ...(activity.healing ? [activity.healing] : [])
+  ]);
+}
 
 export class ItemsAPI {
   /**
@@ -196,39 +220,12 @@ export class ItemsAPI {
       properties: this.formatItemProperties(item),
       damage: this.formatDamage(system),
       armor: this.formatArmor(system),
-      weapon: this.formatWeapon(system),
-      consumable: this.formatConsumable(system),
+      weapon: this.formatWeapon(item),
+      consumable: this.formatConsumable(item),
       spell: this.formatSpell(system),
-      uses: {
-        value: system.uses?.value || 0,
-        max: system.uses?.max || 0,
-        per: system.uses?.per || null,
-        recovery: system.uses?.recovery || null
-      },
-      recharge: {
-        value: system.recharge?.value || null,
-        charged: system.recharge?.charged !== false
-      },
-      activation: {
-        type: system.activation?.type || null,
-        cost: system.activation?.cost || null,
-        condition: system.activation?.condition || ''
-      },
-      duration: {
-        value: system.duration?.value || null,
-        units: system.duration?.units || null
-      },
-      range: {
-        value: system.range?.value || null,
-        long: system.range?.long || null,
-        units: system.range?.units || null
-      },
-      target: {
-        value: system.target?.value || null,
-        width: system.target?.width || null,
-        units: system.target?.units || null,
-        type: system.target?.type || null
-      },
+      uses: this.formatUses(system),
+      recharge: this.formatRecharge(system),
+      ...this.formatUsage(system),
       requirements: system.requirements || '',
       flags: item.flags,
       effects: Array.from(item.effects || []).map((effect) => ({
@@ -250,17 +247,18 @@ export class ItemsAPI {
     const system = item.system || {};
     const properties = {};
 
-    // Weapon properties
-    if (system.properties) {
-      Object.keys(system.properties).forEach((prop) => {
-        if (system.properties[prop]) {
-          properties[prop] = true;
-        }
-      });
+    // A Set of property keys since dnd5e 3, an object of booleans before
+    const source = system.properties ?? [];
+    const keys =
+      typeof source[Symbol.iterator] === 'function'
+        ? source
+        : Object.keys(source).filter((key) => source[key]);
+    for (const key of keys) {
+      properties[key] = true;
     }
 
     // Armor properties
-    if (system.armor) {
+    if (this.formatArmor(system)) {
       properties.armor = true;
     }
 
@@ -278,67 +276,134 @@ export class ItemsAPI {
   }
 
   /**
-   * Format damage information for weapons
+   * Format limited uses. `per` is the first recovery period.
    */
-  formatDamage(system) {
-    if (!system.damage) return null;
-
-    const parts = system.damage.parts || [];
-    const versatile = system.damage.versatile || '';
-
+  formatUses(system) {
+    const { value, max, spent, recovery } = system.uses ?? {};
     return {
-      parts: parts.map(([formula, type]) => ({
-        formula,
-        type
-      })),
-      versatile,
-      base: system.damage.base || ''
+      value: value ?? Math.max((Number(max) || 0) - (spent ?? 0), 0),
+      max: max || 0,
+      per: recovery?.[0]?.period ?? null,
+      recovery: recovery ?? null
     };
   }
 
   /**
-   * Format armor information
+   * Format a "recharge 5-6" style recovery
    */
-  formatArmor(system) {
-    if (!system.armor) return null;
+  formatRecharge(system) {
+    const recharge = system.uses?.recovery?.find((entry) => entry.period === 'recharge');
+    if (!recharge) return { value: null, charged: true };
+    return { value: Number(recharge.formula) || 6, charged: !system.uses.spent };
+  }
+
+  /**
+   * Format how the item is used. Spells carry these fields themselves, other
+   * items on their first activity; a weapon's range is on the item.
+   */
+  formatUsage(system) {
+    const [activity = {}] = activitiesOf(system);
+    const activation = system.activation ?? activity.activation;
+    const duration = system.duration ?? activity.duration;
+    const range = system.range ?? activity.range;
+    const { template, affects } = system.target ?? activity.target ?? {};
+    const area = template?.type ? template : null;
 
     return {
-      type: system.armor.type || '',
-      value: system.armor.value || 0,
-      dex: system.armor.dex || null,
-      magicalBonus: system.armor.magicalBonus || 0
+      activation: {
+        type: activation?.type || null,
+        cost: activation?.value ?? null,
+        condition: activation?.condition || ''
+      },
+      duration: {
+        value: duration?.value || null,
+        units: duration?.units || null
+      },
+      range: {
+        value: range?.value || null,
+        long: range?.long || null,
+        units: range?.units || null
+      },
+      target: {
+        value: (area ? area.size : affects?.count) || null,
+        width: area?.width || null,
+        units: area?.units || null,
+        type: area?.type || affects?.type || null
+      }
+    };
+  }
+
+  /**
+   * Format damage and healing: the item's base damage, then the parts of every
+   * activity. A part with a choice of types lists them as `acid/cold`.
+   */
+  formatDamage(system) {
+    const base = system.damage?.base;
+    const versatile = system.damage?.versatile?.formula || '';
+    const parts = [
+      base,
+      // A prepared attack activity repeats the base damage, flagged `base`.
+      ...damagePartsOf(activitiesOf(system)).filter((part) => !part.base)
+    ]
+      .filter((part) => part?.formula)
+      .map((part) => ({ formula: part.formula, type: Array.from(part.types ?? []).join('/') }));
+
+    if (parts.length === 0 && !versatile) return null;
+
+    return { parts, versatile, base: base?.formula || '' };
+  }
+
+  /**
+   * Format armor information. Every dnd5e weapon and piece of equipment has
+   * an `armor` field; only those with an armor class are armor.
+   */
+  formatArmor(system) {
+    if (typeof system.armor?.value !== 'number') return null;
+
+    return {
+      type: system.type?.value || '',
+      value: system.armor.value,
+      dex: system.armor.dex ?? null,
+      magicalBonus: Number(system.armor.magicalBonus) || 0
     };
   }
 
   /**
    * Format weapon information
    */
-  formatWeapon(system) {
-    if (system.weaponType === undefined && system.actionType === undefined) return null;
+  formatWeapon(item) {
+    if (item.type !== 'weapon') return null;
+    const system = item.system || {};
+    const attack = activitiesOf(system).find((activity) => activity.type === 'attack');
 
     return {
-      weaponType: system.weaponType || '',
-      actionType: system.actionType || '',
+      weaponType: system.type?.value || '',
+      actionType: attack?.actionType || '',
       attack: {
-        bonus: system.attack?.bonus || '',
-        flat: system.attack?.flat || false
+        bonus: attack?.attack?.bonus || '',
+        flat: attack?.attack?.flat || false
       },
-      enchantment: system.enchantment || 0,
-      proficient: system.proficient || false
+      enchantment: Number(system.magicalBonus) || 0,
+      // `proficient: null` means automatic; the multiplier is the resolved value.
+      proficient: Boolean(system.proficient ?? system.proficiencyMultiplier)
     };
   }
 
   /**
    * Format consumable information
    */
-  formatConsumable(system) {
-    if (!system.consumableType && !system.consume) return null;
+  formatConsumable(item) {
+    if (item.type !== 'consumable') return null;
+    const system = item.system || {};
+    const [target] = activitiesOf(system).flatMap(
+      (activity) => activity.consumption?.targets ?? []
+    );
 
     return {
-      type: system.consumableType || '',
-      subtype: system.consumableSubtype || '',
-      autoDestroy: system.autoDestroy !== false,
-      consume: system.consume || null
+      type: system.type?.value || '',
+      subtype: system.type?.subtype || '',
+      autoDestroy: system.uses?.autoDestroy ?? false,
+      consume: target ? { type: target.type, target: target.target, amount: target.value } : null
     };
   }
 
@@ -348,15 +413,19 @@ export class ItemsAPI {
   formatSpell(system) {
     if (!system.level && system.level !== 0) return null;
 
+    const scaled = damagePartsOf(activitiesOf(system)).find((part) => part.scaling?.mode);
+    const { mode = '', number, formula } = scaled?.scaling ?? {};
+    const dice = number && scaled?.denomination ? `${number}d${scaled.denomination}` : '';
+
     return {
       level: system.level,
       school: system.school || '',
       components: {
-        vocal: system.components?.vocal || false,
-        somatic: system.components?.somatic || false,
-        material: system.components?.material || false,
-        ritual: system.components?.ritual || false,
-        concentration: system.components?.concentration || false
+        vocal: hasSpellProperty(system, 'vocal'),
+        somatic: hasSpellProperty(system, 'somatic'),
+        material: hasSpellProperty(system, 'material'),
+        ritual: hasSpellProperty(system, 'ritual'),
+        concentration: hasSpellProperty(system, 'concentration')
       },
       materials: {
         value: system.materials?.value || '',
@@ -365,12 +434,14 @@ export class ItemsAPI {
         supply: system.materials?.supply || 0
       },
       preparation: {
-        mode: system.preparation?.mode || '',
-        prepared: system.preparation?.prepared || false
+        // dnd5e 5+: `prepared` is 0, 1 or 2 (always prepared) and `method`
+        // replaces `preparation.mode`
+        mode: system.prepared === 2 ? 'always' : (system.method ?? system.preparation?.mode ?? ''),
+        prepared: Boolean(system.prepared ?? system.preparation?.prepared)
       },
       scaling: {
-        mode: system.scaling?.mode || '',
-        formula: system.scaling?.formula || ''
+        mode,
+        formula: formula || dice
       }
     };
   }

@@ -60,6 +60,30 @@ export function formatSceneBackground(scene) {
   };
 }
 
+/**
+ * Global light and fog of war. Global light sits under `environment`; it is
+ * limited when it switches off above a darkness level below 1. Fog
+ * exploration is `fog.mode` on v14 (0 is disabled) and the boolean
+ * `fog.exploration` on v13, and v14 moved the fog overlay to the Level.
+ * @param {object} scene
+ * @returns {object}
+ */
+function formatSceneLighting(scene) {
+  const globalLight = scene.environment?.globalLight;
+  const threshold = globalLight?.darkness?.max ?? 1;
+  const limited = threshold < 1;
+  const fog = scene.fog;
+  const level = sceneLevel(scene);
+
+  return {
+    fogExploration: fog?.mode === undefined ? Boolean(fog?.exploration) : fog.mode > 0,
+    globalLight: Boolean(globalLight?.enabled),
+    globalLightThreshold: limited ? threshold : null,
+    hasGlobalThreshold: limited,
+    fogOverlay: (level ? level.fog?.src : fog?.overlay) || null
+  };
+}
+
 export class ScenesAPI {
   /**
    * Get current active scene information
@@ -205,12 +229,8 @@ export class ScenesAPI {
       background: formatSceneBackground(scene),
       foreground: sceneForegroundSrc(scene),
       darkness: scene.environment?.darknessLevel ?? scene.darkness ?? 0,
-      fogExploration: scene.fogExploration || false,
-      globalLight: scene.globalLight || false,
-      globalLightThreshold: scene.globalLightThreshold || null,
-      hasGlobalThreshold: scene.hasGlobalThreshold || false,
+      ...formatSceneLighting(scene),
       tokenVision: scene.tokenVision || false,
-      fogOverlay: scene.fogOverlay || null,
       weather: scene.weather || null,
       environment: scene.environment || {},
       grid: {
