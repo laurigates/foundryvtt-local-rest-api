@@ -6,6 +6,7 @@
 import { io } from 'socket.io-client';
 import { EventEmitter } from 'events';
 import { FoundryAuthenticator } from './foundry-auth.js';
+import { signRequest, signingKey } from './request-signer.js';
 
 export class FoundrySocketClient extends EventEmitter {
   constructor(options = {}) {
@@ -367,18 +368,23 @@ export class FoundrySocketClient extends EventEmitter {
     // Extract route parameters from endpoint
     const routeParams = this.extractRouteParams(endpoint);
 
-    const requestData = {
-      type,
-      requestId,
-      auth: {
-        apiKey: options.headers?.['x-api-key'] || this.apiKey || process.env.API_KEY
+    // Foundry relays this message to every connected client, players included,
+    // so it is signed with the API key and never carries it (ADR-0008).
+    const apiKey = options.headers?.['x-api-key'] || this.apiKey || process.env.API_KEY;
+    if (!apiKey) throw new Error('No API key configured to sign requests with');
+    const requestData = signRequest(
+      signingKey(apiKey),
+      {
+        type,
+        requestId,
+        params: {
+          query: options.query || {},
+          params: routeParams || {}
+        },
+        body: options.body || null
       },
-      params: {
-        query: options.query || {},
-        params: routeParams || {}
-      },
-      body: options.body || null
-    };
+      this.authenticator?.userId ?? this.userId ?? null
+    );
 
     // Create promise for response
     return new Promise((resolve, reject) => {

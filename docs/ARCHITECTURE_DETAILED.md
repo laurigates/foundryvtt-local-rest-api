@@ -287,23 +287,22 @@ class FoundrySocketClient {
    const socketData = {
      type: 'actors.search',
      requestId: 'req_001_1642780800000',
-     auth: { apiKey: apiKey },
      params: { query: { type: 'character', limit: 5 } }
    }
+   // Signed, never carrying the key: players see this message (ADR-0008)
+   const message = signRequest(signingKey(apiKey), socketData, bridgeUserId)
    ```
 
 3. **Socket Transmission**
    ```javascript
-   socket.emit('module.foundryvtt-local-rest-api', socketData)
+   socket.emit('module.foundryvtt-local-rest-api', message)
    ```
 
 4. **FoundryVTT Module Processing**
    ```javascript
    // Received in socket handler
-   const { type, requestId, auth, params } = data
-
-   // Authentication
-   authManager.validateApiKey(auth.apiKey)
+   // Authentication: check the signature and the sender, then use only what was signed
+   const { type, requestId, params } = await authManager.openRequest(data, senderId)
 
    // Route to actors handler
    await actorsAPI.searchActors(mockReq, mockRes)
@@ -394,9 +393,10 @@ sequenceDiagram
 {
   type: "actors.search",           // API endpoint type
   requestId: "req_001_timestamp",  // Unique request identifier
-  auth: {                          // Authentication data
-    apiKey: "256-bit-hex-string"
-  },
+  signed: "{...}",                 // JSON text of the fields below, plus senderId
+  signature: "base64url",          // Ed25519 signature of `signed` (ADR-0008)
+
+  // Inside `signed`:
   params: {                        // Request parameters
     query: { type: "character" },
     params: { id: "actor123" }
@@ -461,9 +461,8 @@ class AuthManager {
 
 // Module validation
 class SocketMessageHandler {
-  authenticate(auth) {
-    if (!auth?.apiKey) return false;
-    return this.authManager.validateApiKey(auth.apiKey);
+  async authenticate(message, senderId) {
+    return this.authManager.openRequest(message, senderId);
   }
 }
 ```

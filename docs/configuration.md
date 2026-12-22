@@ -7,7 +7,7 @@ Module settings and bridge-server environment variables.
 | Setting | Description | Default |
 |---------|-------------|---------|
 | **Enable REST API** | Turn the API on/off | `false` |
-| **API Key** | Authentication key (auto-generated) | _(generated)_ |
+| **API Configuration** | Generates the API key and shows it once; only its public half is stored | _(no key)_ |
 | **Log API Requests** | Log all requests for debugging | `false` |
 
 ### Bridge Server Environment Variables
@@ -16,7 +16,7 @@ Read in `bridge-server/server.js`.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `API_KEY` | _(none)_ | API key copied from the module settings |
+| `API_KEY` | _(none)_ | API key generated in the module's API Configuration window |
 | `API_PORT` | `3030` | HTTP port |
 | `FOUNDRY_URL` | `http://localhost:30000` | FoundryVTT URL the bridge connects to |
 | `FOUNDRY_NAMESPACE` | `module.foundryvtt-local-rest-api` | Socket.io namespace |

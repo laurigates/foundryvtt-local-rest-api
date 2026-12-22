@@ -1,7 +1,8 @@
 ---
 date: 2026-11-24
-status: Accepted
+status: Superseded
 domain: authentication
+superseded-by: ADR-0008
 related:
   - ADR-0001
   - ADR-0004

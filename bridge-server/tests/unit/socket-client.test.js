@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { openSigned } from '../helpers/signed-request.js';
 
 // Create mocks before importing the module that uses them
 const mockSocket = {
@@ -159,8 +160,9 @@ describe('FoundrySocketClient', () => {
       // Verify request format
       expect(capturedRequestData).toBeDefined();
       expect(capturedRequestData.type).toBe('actors.search');
-      expect(capturedRequestData.auth.apiKey).toBe(mockApiKey);
-      expect(capturedRequestData.params.query).toEqual({ limit: 10 });
+      expect(JSON.stringify(capturedRequestData)).not.toContain(mockApiKey);
+      const signed = openSigned(capturedRequestData, mockApiKey);
+      expect(signed.params.query).toEqual({ limit: 10 });
 
       // Verify response
       expect(result).toEqual({ actors: [] });

@@ -7,6 +7,7 @@
  * globals exist, and tested with doubles of the two base classes.
  */
 
+import { canVerifyRequests } from './auth.js';
 import { MODULE_ID, SOCKET_NAME } from './socket-routing.js';
 
 const TEMPLATE = `modules/${MODULE_ID}/templates/api-config.hbs`;
@@ -39,13 +40,15 @@ export function createApiConfigApp(api) {
       form: { template: TEMPLATE }
     };
 
+    /** The key generated in this window; it cannot be read back once it closes. */
+    newApiKey = null;
+
     /** @override */
     async _prepareContext(_options) {
-      const apiKey = game.settings.get(MODULE_ID, 'api-key');
       const isEnabled = game.settings.get(MODULE_ID, 'enable-api');
       return {
-        apiKey: apiKey || 'No API key generated',
-        hasApiKey: !!apiKey,
+        newApiKey: this.newApiKey,
+        hasApiKey: !!game.settings.get(MODULE_ID, 'api-key-verifier'),
         isEnabled,
         baseUrl: 'http://localhost:3030/api',
         socketNamespace: SOCKET_NAME,
@@ -55,9 +58,8 @@ export function createApiConfigApp(api) {
 
     /** Action handler; `this` is the application instance. */
     static async onCopyApiKey(_event, _target) {
-      const apiKey = game.settings.get(MODULE_ID, 'api-key');
       try {
-        await navigator.clipboard.writeText(apiKey);
+        await navigator.clipboard.writeText(this.newApiKey);
         ui.notifications.info(game.i18n.localize(`${MODULE_ID}.config.api-key-copied`));
       } catch {
         ui.notifications.error(game.i18n.localize(`${MODULE_ID}.config.copy-failed`));
@@ -66,16 +68,30 @@ export function createApiConfigApp(api) {
 
     /** Action handler; `this` is the application instance. */
     static async onRegenerateApiKey(_event, _target) {
-      const confirmed = await DialogV2.confirm({
-        window: { title: game.i18n.localize(`${MODULE_ID}.config.regenerate-confirm-title`) },
-        content: `<p>${game.i18n.localize(`${MODULE_ID}.config.regenerate-confirm-content`)}</p>`,
-        yes: { label: game.i18n.localize(`${MODULE_ID}.config.regenerate`) },
-        no: { label: game.i18n.localize(`${MODULE_ID}.config.cancel`) }
-      });
-      if (confirmed) {
-        window.foundryLocalRestAPI.generateApiKey();
-        this.render();
+      // Nothing is invalidated when there is no key yet
+      const hasApiKey = !!game.settings.get(MODULE_ID, 'api-key-verifier');
+      const confirmed =
+        !hasApiKey ||
+        (await DialogV2.confirm({
+          window: { title: game.i18n.localize(`${MODULE_ID}.config.regenerate-confirm-title`) },
+          content: `<p>${game.i18n.localize(`${MODULE_ID}.config.regenerate-confirm-content`)}</p>`,
+          yes: { label: game.i18n.localize(`${MODULE_ID}.config.regenerate`) },
+          no: { label: game.i18n.localize(`${MODULE_ID}.config.cancel`) }
+        }));
+      if (!confirmed) return;
+
+      if (!canVerifyRequests()) {
+        ui.notifications.error(game.i18n.localize(`${MODULE_ID}.notifications.insecure-context`));
+        return;
       }
+      try {
+        this.newApiKey = await window.foundryLocalRestAPI.generateApiKey();
+        ui.notifications.info(game.i18n.localize(`${MODULE_ID}.notifications.api-key-generated`));
+      } catch (error) {
+        console.error('Foundry Local REST API | Could not generate an API key:', error);
+        ui.notifications.error(game.i18n.localize(`${MODULE_ID}.notifications.api-key-failed`));
+      }
+      this.render();
     }
 
     /**

@@ -17,7 +17,7 @@ describe('SocketMessageHandler route error paths', () => {
       settings: { get: jest.fn().mockReturnValue(false) }
     };
     socketHandler = new SocketMessageHandler();
-    socketHandler.setApiKey('test-api-key');
+    socketHandler.authenticate = async (message) => message;
   });
 
   test('createMockResponse supports chained status().json()', () => {

@@ -209,7 +209,7 @@ describe('compendium.search through SocketMessageHandler', () => {
       settings: { get: jest.fn().mockReturnValue(false) }
     };
     handler = new SocketMessageHandler();
-    handler.setApiKey('k');
+    handler.authenticate = async (message) => message;
   });
 
   function request(query) {

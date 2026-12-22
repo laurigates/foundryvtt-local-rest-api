@@ -79,7 +79,7 @@ describe('Permission Security', () => {
 
     // Initialize socket handler
     socketHandler = new SocketMessageHandler();
-    socketHandler.setApiKey('test-api-key');
+    socketHandler.authenticate = async (message) => message;
   });
 
   describe('Actor Permission Checks', () => {

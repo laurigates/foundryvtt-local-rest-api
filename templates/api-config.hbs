@@ -18,9 +18,10 @@
         <label for="api-key-display">{{localize "foundryvtt-local-rest-api.config.api-key"}}</label>
         <div class="form-fields">
             <div class="input-with-buttons">
-                <input type="text" id="api-key-display" value="{{apiKey}}" readonly class="api-key-field">
+                <input type="text" id="api-key-display" value="{{newApiKey}}" readonly class="api-key-field"
+                    placeholder="{{#if hasApiKey}}{{localize 'foundryvtt-local-rest-api.config.api-key-set'}}{{else}}{{localize 'foundryvtt-local-rest-api.config.api-key-none'}}{{/if}}">
                 <div class="button-group">
-                    {{#if hasApiKey}}
+                    {{#if newApiKey}}
                     <button type="button" data-action="copyApiKey" title="{{localize 'foundryvtt-local-rest-api.config.copy'}}">
                         <i class="fas fa-copy"></i>
                     </button>
@@ -30,6 +31,9 @@
                     </button>
                 </div>
             </div>
+            {{#if newApiKey}}
+            <p class="notes">{{localize "foundryvtt-local-rest-api.config.api-key-once"}}</p>
+            {{/if}}
         </div>
     </div>
 
@@ -51,12 +55,12 @@
         </div>
     </div>
 
-    {{#if hasApiKey}}
+    {{#if newApiKey}}
     <div class="form-group">
         <label>{{localize "foundryvtt-local-rest-api.config.example-usage"}}</label>
         <div class="form-fields">
             <div class="code-block-wrapper">
-                <pre class="code-example"><code>curl -H "X-API-Key: {{apiKey}}" {{baseUrl}}/status</code></pre>
+                <pre class="code-example"><code>curl -H "X-API-Key: {{newApiKey}}" {{baseUrl}}/world</code></pre>
                 <button class="copy-code-btn" title="Copy Command"><i class="fas fa-clipboard"></i></button>
             </div>
             <p class="notes">{{localize "foundryvtt-local-rest-api.config.example-hint"}}</p>

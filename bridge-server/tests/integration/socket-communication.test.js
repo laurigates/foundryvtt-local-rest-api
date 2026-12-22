@@ -7,6 +7,7 @@ import { jest } from '@jest/globals';
 import { Server as SocketIOServer } from 'socket.io';
 import { createServer } from 'http';
 import { FoundrySocketClient } from '../../lib/socket-client.js';
+import { openSigned } from '../helpers/signed-request.js';
 
 describe('Socket.io Communication Integration Tests', () => {
   let httpServer;
@@ -123,27 +124,16 @@ describe('Socket.io Communication Integration Tests', () => {
         );
 
         // Simulate authentication check (skip for status endpoint)
+        let request = requestData;
         if (requestData.type !== 'status') {
-          const apiKey = requestData.auth?.apiKey;
-          if (!apiKey) {
-            const authError = {
-              requestId: requestData.requestId,
-              success: false,
-              error: 'Unauthorized',
-              message: 'API key is required'
-            };
-            socket.emit('module.foundryvtt-local-rest-api.response', authError);
-            return;
-          }
-
-          if (apiKey !== testApiKey && !apiKey.startsWith('test-api-key-')) {
-            const authError = {
+          request = openSigned(requestData, testApiKey);
+          if (!request) {
+            socket.emit('module.foundryvtt-local-rest-api.response', {
               requestId: requestData.requestId,
               success: false,
               error: 'Unauthorized',
               message: 'Invalid API key'
-            };
-            socket.emit('module.foundryvtt-local-rest-api.response', authError);
+            });
             return;
           }
         }
@@ -159,7 +149,7 @@ describe('Socket.io Communication Integration Tests', () => {
 
             response = {
               requestId: requestData.requestId,
-              ...handler(requestData)
+              ...handler(request)
             };
           } catch (error) {
             response = {
@@ -330,7 +320,7 @@ describe('Socket.io Communication Integration Tests', () => {
             method: 'GET'
             // No API key provided in headers either
           })
-        ).rejects.toThrow('API key is required');
+        ).rejects.toThrow('No API key configured');
       } finally {
         noAuthClient.disconnect();
       }
@@ -690,12 +680,12 @@ describe('Socket.io Communication Integration Tests', () => {
       // Verify message format matches contract
       expect(messageData).toHaveProperty('type');
       expect(messageData).toHaveProperty('requestId');
-      expect(messageData).toHaveProperty('auth');
-      expect(messageData).toHaveProperty('params');
       expect(messageData.requestId).toMatch(/^req_\d+_\d+$/);
-      expect(messageData.auth).toHaveProperty('apiKey');
-      expect(messageData.params).toHaveProperty('query');
-      expect(messageData.params).toHaveProperty('params');
+      expect(openSigned(messageData, testApiKey)).toMatchObject({
+        type: messageData.type,
+        requestId: messageData.requestId,
+        params: { query: {}, params: {} }
+      });
 
       // Restore original emit
       socketClient.socket.emit = originalEmit;

@@ -37,7 +37,7 @@ Installing the module and bridge server, the API, integrations and troubleshooti
 5. Go to **Settings** → **Configure Settings** → **Module Settings**
 6. Find **"Foundry Local REST API"**
 7. Check **"Enable REST API"**
-8. Copy the generated **API Key** (you'll need this for the bridge server)
+8. Open **API Configuration**, generate an API key and copy it. It is shown once; you need it for the bridge server
 
 ### Step 2: Set Up Bridge Server
 1. Download and extract the bridge server:
@@ -392,7 +392,7 @@ goblins = api.search_actors('goblin', 'npc')
 
 **Check FoundryVTT Module:**
 1. Verify module is enabled in world
-2. Check module settings show valid API key
+2. Check that API Configuration says a key is set
 3. Look for socket connection messages in browser console
 
 **Check Bridge Server:**
@@ -405,7 +405,7 @@ goblins = api.search_actors('goblin', 'npc')
 
 **Check FoundryVTT Module:**
 1. Verify module is enabled in world
-2. Check module settings show valid API key
+2. Check that API Configuration says a key is set
 3. Look for socket connection messages in browser console
 
 **Check Bridge Server:**

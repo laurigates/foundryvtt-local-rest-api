@@ -31,7 +31,7 @@ describe('Input Validation Security', () => {
 
     // Initialize handlers
     socketHandler = new SocketMessageHandler();
-    socketHandler.setApiKey('test-api-key');
+    socketHandler.authenticate = async (message) => message;
     validationSchemas = new ValidationSchemas();
   });
 
