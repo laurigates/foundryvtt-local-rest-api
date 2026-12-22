@@ -79,7 +79,7 @@ curl -H "x-api-key: YOUR_API_KEY" http://localhost:3030/api/actors
 
 1. Enable the FoundryVTT Local REST API module in your world
 2. Go to Module Settings → FoundryVTT Local REST API → Configuration
-3. Copy the generated API key
+3. Generate an API key and copy it; it is shown once
 4. Use it in your `.env` file or pass as environment variable
 
 ## API Endpoints

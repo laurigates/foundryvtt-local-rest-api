@@ -41,7 +41,7 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
    - Go to **Settings** → **Configure Settings** → **Module Settings**
    - Find **"Foundry Local REST API"** section
    - Check **"Enable REST API"** to activate the module
-   - Copy the **API Key** that's generated (you'll need this for the bridge server)
+   - Open **API Configuration**, generate an API key and copy it. It is shown once; you need it for the bridge server
    - Optionally enable **"Log API Requests"** for debugging
 
 ### 2. Set Up Bridge Server

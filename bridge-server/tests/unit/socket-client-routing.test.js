@@ -10,8 +10,13 @@
 import { jest } from '@jest/globals';
 import { EventEmitter } from 'events';
 import { FoundrySocketClient } from '../../lib/socket-client.js';
-
-const NAMESPACE = 'module.foundryvtt-local-rest-api';
+import {
+  GM_ID,
+  MODULE_EVENT as NAMESPACE,
+  PLAYER_ID,
+  relayResponse,
+  serveWorld
+} from '../helpers/foundry-users.js';
 
 function connectedClient() {
   const client = new FoundrySocketClient({
@@ -22,6 +27,7 @@ function connectedClient() {
   const socket = new EventEmitter();
   socket.connected = true;
   socket.disconnect = jest.fn();
+  serveWorld(socket);
   client.socket = socket;
   client.isConnected = true;
   client.setupEventHandlers();
@@ -47,7 +53,7 @@ describe('FoundrySocketClient response routing', () => {
     socket.emit(
       NAMESPACE,
       { requestId: sent[0].requestId, success: true, data: { id: 'world' }, isResponse: true },
-      'GmUser'
+      GM_ID
     );
 
     await expect(pending).resolves.toEqual({ id: 'world' });
@@ -63,14 +69,64 @@ describe('FoundrySocketClient response routing', () => {
     socket.emit(NAMESPACE, { type: 'world.info', requestId });
     expect(client.pendingRequests.has(requestId)).toBe(true);
 
-    socket.emit(NAMESPACE, {
+    relayResponse(socket, {
       requestId,
       success: false,
       error: 'Unauthorized',
-      message: 'Valid API key required',
-      isResponse: true
+      message: 'Valid API key required'
     });
     await expect(pending).rejects.toThrow('Valid API key required');
+  });
+
+  test("ignores a player's answer and waits for the Gamemaster's", async () => {
+    const { client, socket } = connectedClient();
+    const pending = client.sendRequest('/api/world', { method: 'GET' });
+    const [requestId] = client.pendingRequests.keys();
+
+    relayResponse(socket, { requestId, success: true, data: { id: 'forged' } }, PLAYER_ID);
+    relayResponse(socket, { requestId, success: false, error: 'forged' }, null);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(client.pendingRequests.has(requestId)).toBe(true);
+
+    relayResponse(socket, { requestId, success: true, data: { id: 'world' } });
+    await expect(pending).resolves.toEqual({ id: 'world' });
+  });
+
+  test('ignores answers on `.response`, which Foundry never relays', async () => {
+    const { client, socket } = connectedClient();
+    const pending = client.sendRequest('/api/world', { method: 'GET' });
+    const [requestId] = client.pendingRequests.keys();
+
+    socket.emit(`${NAMESPACE}.response`, { requestId, success: true, data: {} }, GM_ID);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(client.pendingRequests.has(requestId)).toBe(true);
+
+    relayResponse(socket, { requestId, success: true, data: { id: 'world' } });
+    await pending;
+  });
+
+  test('refuses every answer, with the reason, when the users cannot be loaded', async () => {
+    const { client, socket } = connectedClient();
+    socket.removeAllListeners('world');
+    socket.on('world', (acknowledge) => acknowledge(null));
+    const pending = client.sendRequest('/api/world', { method: 'GET' });
+    const [requestId] = client.pendingRequests.keys();
+
+    relayResponse(socket, { requestId, success: true, data: {} });
+    await expect(pending).rejects.toThrow('Foundry did not send its user list');
+  });
+
+  test('loads the Gamemasters on each connection of a logged-in bridge', () => {
+    const { client, socket } = connectedClient();
+    const requested = jest.fn();
+    socket.on('world', requested);
+    socket.emit('connect');
+    expect(requested).not.toHaveBeenCalled();
+
+    client.authenticator = { isAuthenticated: true };
+    socket.emit('connect');
+    socket.emit('connect');
+    expect(requested).toHaveBeenCalledTimes(2);
   });
 });
 

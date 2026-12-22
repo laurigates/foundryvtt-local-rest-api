@@ -106,24 +106,4 @@ export class AuthManager {
   constantTimeCompare(a, b) {
     return this.constantTimeEquals(a, b);
   }
-
-  /**
-   * Get current API key (masked for logging)
-   */
-  getCurrentApiKey() {
-    if (!this.apiKey) {
-      return null;
-    }
-
-    // Return first 8 and last 4 characters with asterisks
-    if (this.apiKey.length <= 12) {
-      return '*'.repeat(this.apiKey.length);
-    }
-
-    return (
-      this.apiKey.substring(0, 8) +
-      '*'.repeat(this.apiKey.length - 12) +
-      this.apiKey.substring(this.apiKey.length - 4)
-    );
-  }
 }

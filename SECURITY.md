@@ -16,6 +16,6 @@ server), and steps to reproduce. Expect an acknowledgement within a week.
 ## Scope
 
 The module and bridge server are designed for use on a trusted local network.
-API-key authentication is shared per world (see ADR-0005 in `docs/adrs/`).
+API-key authentication is shared per world (see ADR-0008 in `docs/adrs/`).
 Exposing the bridge server to the public internet is outside the supported
 configuration.
