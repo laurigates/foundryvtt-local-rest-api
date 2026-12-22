@@ -218,30 +218,43 @@ describe('Injection Attack Prevention', () => {
   });
 
   describe('Template Injection Prevention', () => {
-    test('should prevent template injection', async () => {
-      const templateInjections = [
-        '{{7*7}}',
-        '${7*7}',
-        '<%= 7*7 %>',
-        '{{config.items()}}',
-        '{{self._TemplateReference__context}}'
-      ];
+    // `query` is the text the search runs with once the delimiters are removed.
+    // Each case has an actor named after that text, so an unevaluated query
+    // finds it, and one named 49, which only an evaluated 7*7 would find.
+    test.each([
+      ['{{7*7}}', '7*7'],
+      ['${7*7}', '7*7'],
+      ['{{config.items()}}', 'config.items()'],
+      ['{{self._TemplateReference__context}}', 'self._TemplateReference__context']
+    ])('should search for %s as literal text', async (injection, query) => {
+      global.game.actors = new Map([
+        ['literal', { id: 'literal', name: `Actor ${query}`, type: 'npc' }],
+        ['evaluated', { id: 'evaluated', name: 'Actor 49', type: 'npc' }]
+      ]);
 
-      for (const injection of templateInjections) {
-        const request = {
-          type: 'actors.search',
-          requestId: 'req123',
-          auth: { apiKey: 'test-api-key' },
-          params: { query: { query: injection } }
-        };
+      const response = await socketHandler.handleMessage({
+        type: 'actors.search',
+        requestId: 'req123',
+        auth: { apiKey: 'test-api-key' },
+        params: { query: { query: injection } }
+      });
 
-        const response = await socketHandler.handleMessage(request);
+      expect(response.success).toBe(true);
+      expect(response.data.query.query).toBe(query);
+      expect(response.data.data.map((actor) => actor.id)).toEqual(['literal']);
+    });
 
-        // Should not evaluate templates
-        if (response.success && response.data.data.length > 0) {
-          expect(JSON.stringify(response.data.data[0])).not.toContain('49'); // 7*7
-        }
-      }
+    test('should reject ERB-style delimiters, which also match the markup pattern', async () => {
+      const response = await socketHandler.handleMessage({
+        type: 'actors.search',
+        requestId: 'req123',
+        auth: { apiKey: 'test-api-key' },
+        params: { query: { query: '<%= 7*7 %>' } }
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toBe('Validation Error');
+      expect(response.data).toBeUndefined();
     });
   });
 
