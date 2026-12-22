@@ -138,9 +138,9 @@ npm test                         # Run bridge server tests
 npm run test:coverage            # Run tests with coverage report
 ```
 
-**Distribution:**
+**Distribution** (what the release workflow runs; writes `module.json` and the zip):
 ```bash
-zip -r foundryvtt-local-rest-api.zip . -x "*.git*" "node_modules/*" "bridge-server/node_modules/*" "*.DS_Store*" "module.json.template"
+GITHUB_REPOSITORY=laurigates/foundryvtt-local-rest-api .github/scripts/package-module.sh
 ```
 
 ### Build Process
@@ -150,19 +150,19 @@ zip -r foundryvtt-local-rest-api.zip . -x "*.git*" "node_modules/*" "bridge-serv
    - Replaces `{{AUTHOR_NAME}}` and `{{AUTHOR_EMAIL}}` with git config
 2. **Module Generation**: Creates final `module.json` with resolved values
 3. **Bridge Server**: Independent Node.js application with own package.json
-4. **Packaging**: GitHub Actions creates zip and uploads to releases
+4. **Packaging**: `.github/scripts/package-module.sh`, see Release Pipeline
 
 ### Release Pipeline
-- **Trigger**: Git tags matching `v*.*.*` pattern
-- **Platform**: Ubuntu latest with Node.js 22 and 24 (matrix)
-- **Steps**:
-  1. Checkout code
-  2. Install module dependencies (`npm ci`)
-  3. Install bridge server dependencies (`cd bridge-server && npm ci`)
-  4. Run tests for both components
-  5. Generate module.json (`npm run build`)
-  6. Create distribution zip including both components
-  7. Upload to GitHub releases
+- **Trigger**: merging the release-please PR. release-please keeps that PR up
+  to date from the conventional commits on `main`; merging it bumps
+  `package.json`, updates `CHANGELOG.md`, tags `vX.Y.Z` and creates the release.
+- **Assets**: `.github/workflows/release-please.yml` then runs
+  `.github/scripts/package-module.sh` on the tag and attaches `module.json` and
+  `foundryvtt-local-rest-api.zip`.
+- **The zip is the Foundry module only.** `bridge-server/`, tests and docs stay
+  out; the bridge is deployed separately
+  ([docs/deployment-production.md](docs/deployment-production.md)).
+- Do not edit `CHANGELOG.md`, versions or tags by hand.
 
 ## API Endpoints
 
@@ -281,7 +281,9 @@ actors = response.json()
 - `bridge-server/routes/*.js` - HTTP route handlers
 
 **Build & CI:**
-- `.github/workflows/test.yml` - CI/CD pipeline with tests
+- `.github/workflows/test.yml` - Tests, lint and format checks
+- `.github/workflows/release-please.yml` - Release PR, tag and release assets
+- `.github/scripts/package-module.sh` - Builds `module.json` and the module zip
 - `.github/workflows/container.yml` - Builds, scans and publishes the bridge image to GHCR on release
 - `jest.config.js` - Test configuration (both components)
 

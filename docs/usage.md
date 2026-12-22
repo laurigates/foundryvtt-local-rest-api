@@ -40,10 +40,11 @@ Installing the module and bridge server, the API, integrations and troubleshooti
 8. Open **API Configuration**, generate an API key and copy it. It is shown once; you need it for the bridge server
 
 ### Step 2: Set Up Bridge Server
-1. Download and extract the bridge server:
+1. Get the bridge server from the repository. The release zip holds only the Foundry module:
    ```bash
-   wget https://github.com/laurigates/foundryvtt-local-rest-api/releases/latest/download/bridge-server.zip
-   unzip bridge-server.zip
+   git clone https://github.com/laurigates/foundryvtt-local-rest-api.git
+   cd foundryvtt-local-rest-api
+   git checkout vX.Y.Z   # the version of the installed module
    cd bridge-server
    ```
 
@@ -60,6 +61,8 @@ Installing the module and bridge server, the API, integrations and troubleshooti
 4. Edit `.env` with your settings:
    ```env
    FOUNDRY_URL=http://localhost:30000
+   FOUNDRY_USERNAME=your_world_user          # a user in the world, not a foundryvtt.com account
+   FOUNDRY_PASSWORD=your_world_user_password
    API_KEY=your_foundry_api_key_here
    API_PORT=3030
    REQUEST_TIMEOUT=5000
@@ -266,7 +269,17 @@ them, never sent as `null`. Entries of document types without a `type` field
 `pattern` is a JavaScript regular expression of at most 100 characters. It runs in the GM's browser, so shapes that backtrack badly answer a `Validation Error`: a repeated group containing a quantifier or `|` (`(a+)+`, `(a|b)*`), a backreference (`\1`), and two repeated parts in a row that can match the same text (`.*.*`, `\d+\d*`), also when a group or a part that can match nothing sits between them (`(.*)(.*)`, `.*\b.*`). A `{n,m}` range wider than 16 counts as unbounded, and adjacent bounded repeats may offer at most 256 combined choices (`.{0,16}.{0,16}.{0,16}` is refused). The check is a heuristic, because how long a match takes also depends on the log text. So the search scans only the first 500 characters of each entry's message and stack, and runs in a Worker that is stopped after 2 seconds; a search that runs out of time also answers a `Validation Error` (HTTP 400 through the bridge). See [ADR-0007](adrs/0007-log-search-time-limit.md).
 
 These read the log buffer the module keeps in the answering browser and answer
-in the `{success, data}` envelope. Optional fields (`stack`, `server.uptime`,
+in the `{success, data}` envelope. `logs` applies `level`, `since` and `source`
+to the whole buffer and then returns the last `lines` entries (50 unless set).
+
+`health` counts everybody's messages in `logs.recentErrors` and
+`logs.recentWarnings`, and this module's own in `logs.ownErrors` and
+`logs.ownWarnings`. `status` follows the module's own: `healthy`, `warning`
+from 1 error or 5 warnings, `critical` from 3 errors or 10 warnings.
+
+Only a Gamemaster's browser fills the buffer, and only while the API is
+enabled. Its console then names `console-capture.js` as the source of every
+message; add that file to the browser's ignore list to see the real one. Optional fields (`stack`, `server.uptime`,
 `performance.memory`) are omitted when absent; in a browser there is no
 process uptime or memory figure to report.
 

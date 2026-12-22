@@ -175,7 +175,7 @@ describe('SocketMessageHandler with bridge-shaped requests', () => {
     });
 
     test('diagnostics.search reads pattern from the query', async () => {
-      console.warn('bridge-shape probe marker');
+      handler.handlers.diagnostics.captureLogEntry('warn', ['bridge-shape probe marker']);
       const response = await handler.handleMessage(
         bridgeRequest('diagnostics.search', { query: { pattern: 'probe marker' } })
       );

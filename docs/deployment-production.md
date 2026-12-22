@@ -191,8 +191,6 @@ From #5; read them before exposing the bridge anywhere:
   unattended Chrome on the internal address can be started with
   `--unsafely-treat-insecure-origin-as-secure=http://foundry:30000` and its own
   `--user-data-dir`; the headless shell build ignores the flag.
-- **Dice roll reasons reach chat HTML unescaped** when `sendToChat` is set.
-  Do not pass untrusted text as a roll reason.
 
 ## Updating
 

@@ -118,34 +118,29 @@ export function createDiagnosticsRouter(socketClient) {
 
       res.json({
         success: true,
-        timestamp: new Date().toISOString(),
-        connection: diagnostics,
-        troubleshooting: {
-          suggestions,
-          hasErrors: diagnostics.errorHistory.length > 0,
-          requiresAction:
-            !diagnostics.status.connected && diagnostics.statistics.connectionAttempts > 0
-        },
-        quickCheck: {
-          foundryReachable: diagnostics.status.connected,
-          apiKeyConfigured: diagnostics.configuration.apiKeyConfigured,
-          recentErrors: diagnostics.errorHistory.length,
-          pendingRequests: diagnostics.statistics.pendingRequests
+        data: {
+          timestamp: new Date().toISOString(),
+          connection: diagnostics,
+          troubleshooting: {
+            suggestions,
+            hasErrors: diagnostics.errorHistory.length > 0,
+            requiresAction:
+              !diagnostics.status.connected && diagnostics.statistics.connectionAttempts > 0
+          },
+          quickCheck: {
+            foundryReachable: diagnostics.status.connected,
+            apiKeyConfigured: diagnostics.configuration.apiKeyConfigured,
+            recentErrors: diagnostics.errorHistory.length,
+            pendingRequests: diagnostics.statistics.pendingRequests
+          }
         }
       });
     } catch (error) {
       console.error('[DiagnosticsRouter] Error getting connection diagnostics:', error.message);
-
-      // Even if there's an error, try to return useful information
       res.status(500).json({
         success: false,
         error: 'Diagnostic Error',
-        message: error.message,
-        basicStatus: {
-          connected: socketClient.isConnected || false,
-          foundryUrl: socketClient.foundryUrl || 'unknown',
-          lastError: socketClient.lastError || null
-        }
+        message: error.message
       });
     }
   });

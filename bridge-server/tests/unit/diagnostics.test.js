@@ -93,18 +93,18 @@ describe('Diagnostics Router', () => {
       const response = await request(server).get('/api/diagnostics/connection').expect(200);
 
       expect(response.body.success).toBe(true);
-      expect(response.body.timestamp).toBeDefined();
-      expect(response.body.connection).toBeDefined();
-      expect(response.body.troubleshooting).toBeDefined();
-      expect(response.body.quickCheck).toBeDefined();
+      expect(response.body.data.timestamp).toBeDefined();
+      expect(response.body.data.connection).toBeDefined();
+      expect(response.body.data.troubleshooting).toBeDefined();
+      expect(response.body.data.quickCheck).toBeDefined();
 
       // Verify the structure
-      expect(response.body.connection.status.connected).toBe(false);
-      expect(response.body.connection.statistics.connectionAttempts).toBe(3);
-      expect(response.body.connection.lastError.type).toBe('connection_refused');
-      expect(response.body.troubleshooting.suggestions).toHaveLength(4);
-      expect(response.body.quickCheck.foundryReachable).toBe(false);
-      expect(response.body.quickCheck.apiKeyConfigured).toBe(true);
+      expect(response.body.data.connection.status.connected).toBe(false);
+      expect(response.body.data.connection.statistics.connectionAttempts).toBe(3);
+      expect(response.body.data.connection.lastError.type).toBe('connection_refused');
+      expect(response.body.data.troubleshooting.suggestions).toHaveLength(4);
+      expect(response.body.data.quickCheck.foundryReachable).toBe(false);
+      expect(response.body.data.quickCheck.apiKeyConfigured).toBe(true);
     });
 
     it('should indicate when connection is healthy', async () => {
@@ -138,11 +138,11 @@ describe('Diagnostics Router', () => {
       const response = await request(server).get('/api/diagnostics/connection').expect(200);
 
       expect(response.body.success).toBe(true);
-      expect(response.body.connection.status.connected).toBe(true);
-      expect(response.body.connection.errorHistory).toHaveLength(0);
-      expect(response.body.troubleshooting.hasErrors).toBe(false);
-      expect(response.body.quickCheck.foundryReachable).toBe(true);
-      expect(response.body.quickCheck.recentErrors).toBe(0);
+      expect(response.body.data.connection.status.connected).toBe(true);
+      expect(response.body.data.connection.errorHistory).toHaveLength(0);
+      expect(response.body.data.troubleshooting.hasErrors).toBe(false);
+      expect(response.body.data.quickCheck.foundryReachable).toBe(true);
+      expect(response.body.data.quickCheck.recentErrors).toBe(0);
     });
 
     it('should handle errors gracefully', async () => {
@@ -155,8 +155,6 @@ describe('Diagnostics Router', () => {
       expect(response.body.success).toBe(false);
       expect(response.body.error).toBe('Diagnostic Error');
       expect(response.body.message).toBe('Diagnostic error');
-      expect(response.body.basicStatus).toBeDefined();
-      expect(response.body.basicStatus.connected).toBe(false);
     });
   });
 
