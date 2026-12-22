@@ -211,6 +211,23 @@ describe('who captures', () => {
     expect(module.wantsLogCapture()).toBe(false);
   });
 
+  test.each([
+    ['the user turns out to be a player', { isGM: false }, null],
+    ['the API was switched off since init', { isGM: true, can: () => false }, false],
+    ['the handlers were enabled before the role was known', { isGM: false }, true]
+  ])('ready stops the capture when %s', async (_why, user, enabledAtReady) => {
+    const { diagnostics } = module.socketHandler.handlers;
+    game.user = null;
+    game.data = {};
+    if (enabledAtReady) module.enableSocketHandlers();
+    else diagnostics.startLogCapture();
+    expect(diagnostics.stopCapture).not.toBeNull();
+    game.user = user;
+    enabled = enabledAtReady !== false;
+    await module.onReady();
+    expect(diagnostics.stopCapture).toBeNull();
+  });
+
   test('disabling the API stops the capture', () => {
     const { diagnostics } = module.socketHandler.handlers;
     game.user = { isGM: true };

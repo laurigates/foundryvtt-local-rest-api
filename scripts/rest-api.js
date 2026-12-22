@@ -120,6 +120,9 @@ class FoundryLocalRestAPI {
 
     const isEnabled = game.settings.get('foundryvtt-local-rest-api', 'enable-api');
 
+    // It may have started before the role was known, or while the API was on
+    if (!this.wantsLogCapture()) this.socketHandler.handlers.diagnostics.stopLogCapture();
+
     // Every GM browser, not only the active GM's: the active GM can be the
     // bridge itself, which runs no module code. Repeating this is harmless.
     if (game.user.isGM && game.user.can('SETTINGS_MODIFY')) {
