@@ -12,8 +12,8 @@ function isTrue(value) {
   return value === true || value === 'true' || value === '1';
 }
 
-/** Longest message kept per entry; a logged document can run to megabytes. */
-const MAX_MESSAGE_CHARS = 10000;
+/** Longest message, and stack, kept per entry; a logged document can run to megabytes. */
+const MAX_ENTRY_CHARS = 10000;
 
 /**
  * One console argument as text. Errors have no enumerable fields, so
@@ -24,7 +24,7 @@ function formatLogArg(arg) {
   if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
   if (typeof arg !== 'object' || arg === null) return String(arg);
   try {
-    return (JSON.stringify(arg) ?? String(arg)).slice(0, MAX_MESSAGE_CHARS);
+    return JSON.stringify(arg) ?? String(arg);
   } catch {
     return Object.prototype.toString.call(arg);
   }
@@ -106,7 +106,7 @@ export class DiagnosticsAPI {
    * Capture a log entry to the buffer
    */
   captureLogEntry(level, args, stack = null) {
-    const message = args.map(formatLogArg).join(' ');
+    const message = args.map(formatLogArg).join(' ').slice(0, MAX_ENTRY_CHARS);
     const entry = {
       timestamp: new Date().toISOString(),
       level,
@@ -117,7 +117,7 @@ export class DiagnosticsAPI {
     const errorArg = args.find((arg) => arg instanceof Error);
     const entryStack = stack || errorArg?.stack || (level === 'error' ? new Error().stack : null);
     if (entryStack) {
-      entry.stack = entryStack;
+      entry.stack = entryStack.slice(0, MAX_ENTRY_CHARS);
     }
 
     this.logBuffer.push(entry);

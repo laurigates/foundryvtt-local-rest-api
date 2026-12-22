@@ -76,6 +76,18 @@ describe('log capture', () => {
     expect(api.logBuffer[0].stack).toBe(error.stack);
   });
 
+  test.each([
+    ['one string', ['x'.repeat(50000)]],
+    ['many arguments', Array(20).fill('x'.repeat(5000))],
+    ['an error, whose stack repeats its message', [new Error('x'.repeat(50000))]],
+    ['an object', [{ text: 'x'.repeat(50000) }]]
+  ])('keeps at most 10000 characters of %s', (_what, args) => {
+    api.startLogCapture();
+    console.warn(...args);
+    expect(api.logBuffer[0].message).toHaveLength(10000);
+    expect((api.logBuffer[0].stack ?? '').length).toBeLessThanOrEqual(10000);
+  });
+
   test('never throws into the code that logged', () => {
     api.startLogCapture();
     const circular = {};
