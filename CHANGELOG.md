@@ -1,5 +1,44 @@
 # Changelog
 
+## [3.0.0](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.5...v3.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **bridge:** the fields of GET /api/diagnostics/connection (`timestamp`, `connection`, `troubleshooting`, `quickCheck`) are now under `data`, and its error response no longer has `basicStatus`.
+* **auth:** update the module and the bridge server together; 2.x and 3.x refuse each other. The answering Gamemaster's browser must open Foundry over HTTPS or on localhost. Regenerate the API key after updating, because players could read the old one.
+
+### Features
+
+* **bridge:** publish the bridge server image to GHCR on release ([#83](https://github.com/laurigates/foundryvtt-local-rest-api/issues/83)) ([7e3904e](https://github.com/laurigates/foundryvtt-local-rest-api/commit/7e3904e0e3a189a6b9e3e6f424371746fe9fea07))
+
+
+### Bug Fixes
+
+* **auth:** keep the API key away from players ([#75](https://github.com/laurigates/foundryvtt-local-rest-api/issues/75)) ([7833749](https://github.com/laurigates/foundryvtt-local-rest-api/commit/78337491cd01044615ec4fb9ed9db7dc69af3f93))
+* **auth:** stop trusting a demoted GM at once, and protect a new key from an old one ([#92](https://github.com/laurigates/foundryvtt-local-rest-api/issues/92)) ([7a43d03](https://github.com/laurigates/foundryvtt-local-rest-api/commit/7a43d03242bf3554088c65ebc35a82f5bc6a43e5))
+* **bridge:** answer the connection route in the {success, data} envelope ([#77](https://github.com/laurigates/foundryvtt-local-rest-api/issues/77)) ([e2dd94c](https://github.com/laurigates/foundryvtt-local-rest-api/commit/e2dd94c14601945d09a98bc1ca97fdfba9bde1cd)), closes [#39](https://github.com/laurigates/foundryvtt-local-rest-api/issues/39)
+* **bridge:** cancel request timeouts when the socket disconnects ([#79](https://github.com/laurigates/foundryvtt-local-rest-api/issues/79)) ([aed1e81](https://github.com/laurigates/foundryvtt-local-rest-api/commit/aed1e810d98a148d0bec746dcf712b32a4a20927)), closes [#14](https://github.com/laurigates/foundryvtt-local-rest-api/issues/14)
+* **bridge:** log in to Foundry or say why, and again after a restart ([#76](https://github.com/laurigates/foundryvtt-local-rest-api/issues/76)) ([94e939d](https://github.com/laurigates/foundryvtt-local-rest-api/commit/94e939d1df53f45f0ef31d27defd37045256a611))
+* **bridge:** report an unreachable Foundry as that, not as a failed login ([#89](https://github.com/laurigates/foundryvtt-local-rest-api/issues/89)) ([8a71adb](https://github.com/laurigates/foundryvtt-local-rest-api/commit/8a71adbf56e56fd2428ff15c5124f086055dba6e))
+* **deps:** clear the high and critical npm advisories ([#82](https://github.com/laurigates/foundryvtt-local-rest-api/issues/82)) ([aecbe06](https://github.com/laurigates/foundryvtt-local-rest-api/commit/aecbe066e9eedabe2e708db31b8d2509160f0474))
+* **diagnostics:** judge health by the module's own errors ([#84](https://github.com/laurigates/foundryvtt-local-rest-api/issues/84)) ([137bb7d](https://github.com/laurigates/foundryvtt-local-rest-api/commit/137bb7d4122c5f84fcd3902c3e8ceb573d30761d))
+* **diagnostics:** stop a log capture that turns out to be a player's ([#91](https://github.com/laurigates/foundryvtt-local-rest-api/issues/91)) ([2ffd101](https://github.com/laurigates/foundryvtt-local-rest-api/commit/2ffd101b99fb76364b2fdbfd33982d0c7dd6cda2))
+* **items:** report weapon reach and accept older recovery formulas ([#90](https://github.com/laurigates/foundryvtt-local-rest-api/issues/90)) ([9cfdfb2](https://github.com/laurigates/foundryvtt-local-rest-api/commit/9cfdfb232d06db80725a19e1e29ba4c7118ed6d4))
+* read item, scene and world details from current Foundry and dnd5e fields ([#85](https://github.com/laurigates/foundryvtt-local-rest-api/issues/85)) ([f4febc1](https://github.com/laurigates/foundryvtt-local-rest-api/commit/f4febc11b0f31a584271fc3931e0811c02da9bd3))
+* report the installed module version and drop the unused query system ([#86](https://github.com/laurigates/foundryvtt-local-rest-api/issues/86)) ([2150a69](https://github.com/laurigates/foundryvtt-local-rest-api/commit/2150a69cf5a3c3ca4dd3ae489263b2a896eb76ce))
+
+
+### Documentation
+
+* correct the install steps and release pipeline description ([#87](https://github.com/laurigates/foundryvtt-local-rest-api/issues/87)) ([62f9fda](https://github.com/laurigates/foundryvtt-local-rest-api/commit/62f9fda3dd4bf1904705e77d2903c9a89463a9dc))
+* fix the PRD table of contents and drop a stale change summary ([#80](https://github.com/laurigates/foundryvtt-local-rest-api/issues/80)) ([8dc8851](https://github.com/laurigates/foundryvtt-local-rest-api/commit/8dc8851df8aadf37211f2637d75f715e8f5366ec)), closes [#30](https://github.com/laurigates/foundryvtt-local-rest-api/issues/30)
+
+
+### Miscellaneous
+
+* clear the Knip baseline and the dead test:production script ([#81](https://github.com/laurigates/foundryvtt-local-rest-api/issues/81)) ([656fa17](https://github.com/laurigates/foundryvtt-local-rest-api/commit/656fa17baceb0d25ce9ef144751e34b0d17c6610)), closes [#36](https://github.com/laurigates/foundryvtt-local-rest-api/issues/36) [#29](https://github.com/laurigates/foundryvtt-local-rest-api/issues/29)
+
 ## [2.3.5](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.4...v2.3.5) (2026-12-20)
 
 
