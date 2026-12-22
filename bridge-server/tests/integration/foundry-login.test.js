@@ -9,6 +9,7 @@
 
 import { createServer } from 'http';
 import { Server } from 'socket.io';
+import { NOT_LOGGED_IN } from '../../lib/module-errors.js';
 import { FoundrySocketClient } from '../../lib/socket-client.js';
 
 const EVENT = 'module.foundryvtt-local-rest-api';
@@ -101,6 +102,22 @@ describe('bridge login to Foundry', () => {
     );
     expect(client.socket).toBeNull();
     expect(client.lastError.type).toBe('foundry_login');
+  });
+
+  test('logs in without a password when none is set, as a user without one', async () => {
+    foundry.password = '';
+    client.password = undefined;
+    await client.connect();
+    expect(await client.sendRequest('/api/world')).toEqual({ userId: USER_ID });
+  });
+
+  test('a missing password fails the login instead of connecting anonymously', async () => {
+    client.password = undefined;
+    await expect(client.connect()).rejects.toMatchObject({
+      code: NOT_LOGGED_IN,
+      message: expect.stringContaining('JOIN.ErrorInvalidPassword')
+    });
+    expect(client.socket).toBeNull();
   });
 
   test('logs in again after Foundry forgets the session', async () => {

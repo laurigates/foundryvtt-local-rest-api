@@ -171,20 +171,20 @@ export class FoundrySocketClient extends EventEmitter {
         }
       };
 
-      // If username and password are provided, authenticate first
+      // With a user set, authenticate first. Foundry users may have no password.
       this.log(
         'info',
         `Checking auth - username: ${this.username}, has password: ${!!this.password}`
       );
 
-      if ((this.username || this.userId) && this.password) {
+      if (this.username || this.userId) {
         this.log('info', `Starting authentication for user: ${this.username}`);
 
         // Create and initialize the authenticator
         this.authenticator = new FoundryAuthenticator({
           foundryUrl: this.foundryUrl,
           username: this.username,
-          password: this.password,
+          password: this.password ?? '',
           userId: this.userId,
           worldId: this.worldId
         });
@@ -207,7 +207,7 @@ export class FoundrySocketClient extends EventEmitter {
       } else {
         this.log(
           'warn',
-          'No Foundry user and password set. Foundry relays nothing to anonymous clients, so every request will time out'
+          'No Foundry user set. Foundry relays nothing to anonymous clients, so every request will time out'
         );
       }
 
