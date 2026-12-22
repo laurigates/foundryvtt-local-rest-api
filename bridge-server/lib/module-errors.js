@@ -4,12 +4,16 @@
  * SocketMessageHandler.createErrorResponse sends `error: 'Unauthorized'` for a
  * rejected API key and `error: 'Forbidden'` when the answering user's role or
  * document permission is too low; FoundrySocketClient.handleApiResponse puts
- * that string in `error.code`.
+ * that string in `error.code`. 'Not Logged In' comes from the bridge itself:
+ * Foundry has no login for it, so the module would never see the request.
  */
+
+export const NOT_LOGGED_IN = 'Not Logged In';
 
 const REFUSAL_STATUS = {
   Unauthorized: 401,
-  Forbidden: 403
+  Forbidden: 403,
+  [NOT_LOGGED_IN]: 503
 };
 
 /**

@@ -129,8 +129,13 @@ export class FoundryAuthenticator extends EventEmitter {
         throw new Error(`Login failed (HTTP ${loginResponse.status}): ${reason}`);
       }
 
-      this.session = session;
-      this.sessionCookie = `session=${session}`;
+      // Foundry 14.371 answers a successful login with a new session and
+      // leaves the one from GET /join anonymous; older builds keep it.
+      this.session =
+        extractSessionCookie(
+          loginResponse.headers.raw?.()['set-cookie'] ?? loginResponse.headers.get('set-cookie')
+        ) ?? session;
+      this.sessionCookie = `session=${this.session}`;
       this.userId = userId;
       this.isAuthenticated = true;
       console.log(`[FoundryAuth] Authentication successful as user ${userId}`);

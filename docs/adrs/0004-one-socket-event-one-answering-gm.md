@@ -48,9 +48,9 @@ an answer:
   answered. A browser logged in as the bridge's own user also counts. With no
   GM client, requests time out after `REQUEST_TIMEOUT`.
 - The bridge's world user needs a password and should be a dedicated account
-  (see `docs/deployment-production.md`). If its login fails the bridge falls
-  back to an anonymous socket and every request times out without saying why;
-  #5 tracks that.
+  (see `docs/deployment-production.md`). If its login fails the bridge
+  exits with the reason; if it loses the login later it logs in again, and
+  answers 503 until then.
 - If two GM clients qualify, the designated one answers; the bridge keeps the
   first response for a request id and ignores the rest.
 - **Permission checks run as the answering GM.** `SocketMessageHandler`
