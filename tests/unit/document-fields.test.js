@@ -135,6 +135,13 @@ describe('item details from dnd5e 6.x data', () => {
     expect(detail.recharge).toEqual({ value: null, charged: true });
   });
 
+  test('recharge from before dnd5e 4 is read from its own field', () => {
+    const breath = (charged) =>
+      item('feat', { uses: { recovery: '' }, recharge: { value: 5, charged } });
+    expect(api.formatItemDetail(breath(false)).recharge).toEqual({ value: 5, charged: false });
+    expect(api.formatItemDetail(breath(true)).recharge).toEqual({ value: 5, charged: true });
+  });
+
   test('equipment without an armor class is not armor', () => {
     const ring = item('equipment', { type: { value: 'ring' }, armor: { value: null, dex: null } });
     const detail = api.formatItemDetail(ring);

@@ -294,8 +294,12 @@ export class ItemsAPI {
    */
   formatRecharge(system) {
     const { recovery } = system.uses ?? {};
-    const recharge =
-      Array.isArray(recovery) && recovery.find((entry) => entry.period === 'recharge');
+    if (!Array.isArray(recovery)) {
+      // Before dnd5e 4
+      const { value, charged } = system.recharge ?? {};
+      return { value: value ?? null, charged: charged ?? true };
+    }
+    const recharge = recovery.find((entry) => entry.period === 'recharge');
     if (!recharge) return { value: null, charged: true };
     return { value: Number(recharge.formula) || 6, charged: !system.uses.spent };
   }
