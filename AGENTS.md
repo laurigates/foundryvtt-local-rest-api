@@ -282,6 +282,7 @@ actors = response.json()
 - `.github/workflows/test.yml` - Tests, lint and format checks
 - `.github/workflows/release-please.yml` - Release PR, tag and release assets
 - `.github/scripts/package-module.sh` - Builds `module.json` and the module zip
+- `.github/workflows/container.yml` - Builds, scans and publishes the bridge image to GHCR on release
 - `jest.config.js` - Test configuration (both components)
 
 ### Generated/Ignored Files

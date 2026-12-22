@@ -173,23 +173,15 @@ pm2 startup
 
 ### Using Docker
 
-Create `bridge-server/Dockerfile`:
-```dockerfile
-FROM node:24-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY . .
-EXPOSE 3030
-CMD ["npm", "start"]
+Releases after 2.3.5 publish an image. From `bridge-server/`, where `.env` is:
+
+```bash
+docker run -d -p 127.0.0.1:3030:3030 --env-file .env \
+  ghcr.io/laurigates/foundryvtt-local-rest-api-bridge:latest
 ```
 
-Build and run:
-```bash
-cd bridge-server
-docker build -t foundry-bridge .
-docker run -d -p 3030:3030 --env-file .env foundry-bridge
-```
+To build it yourself, run `docker build -t foundry-bridge bridge-server`
+from the repository root.
 
 ### Environment Configuration
 
