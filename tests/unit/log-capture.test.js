@@ -211,6 +211,17 @@ describe('who captures', () => {
     expect(module.wantsLogCapture()).toBe(false);
   });
 
+  test('a capture started before the role was known stops for a player', () => {
+    const { diagnostics } = module.socketHandler.handlers;
+    game.user = null;
+    game.data = {};
+    expect(module.wantsLogCapture()).toBe(true);
+    diagnostics.startLogCapture();
+    game.user = { isGM: false };
+    module.enableSocketHandlers();
+    expect(diagnostics.stopCapture).toBeNull();
+  });
+
   test('disabling the API stops the capture', () => {
     const { diagnostics } = module.socketHandler.handlers;
     game.user = { isGM: true };

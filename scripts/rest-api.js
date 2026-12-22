@@ -233,7 +233,10 @@ class FoundryLocalRestAPI {
     try {
       // Only setup the socket handlers once - no bridge needed
       this.setupSocketHandlers();
-      if (this.wantsLogCapture()) this.socketHandler.handlers.diagnostics.startLogCapture();
+      // The role may have been unknown when the capture started at init
+      const { diagnostics } = this.socketHandler.handlers;
+      if (this.wantsLogCapture()) diagnostics.startLogCapture();
+      else diagnostics.stopLogCapture();
 
       this.isEnabled = true;
 
