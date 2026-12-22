@@ -266,7 +266,17 @@ them, never sent as `null`. Entries of document types without a `type` field
 `pattern` is a JavaScript regular expression of at most 100 characters. It runs in the GM's browser, so shapes that backtrack badly answer a `Validation Error`: a repeated group containing a quantifier or `|` (`(a+)+`, `(a|b)*`), a backreference (`\1`), and two repeated parts in a row that can match the same text (`.*.*`, `\d+\d*`), also when a group or a part that can match nothing sits between them (`(.*)(.*)`, `.*\b.*`). A `{n,m}` range wider than 16 counts as unbounded, and adjacent bounded repeats may offer at most 256 combined choices (`.{0,16}.{0,16}.{0,16}` is refused). The check is a heuristic, because how long a match takes also depends on the log text. So the search scans only the first 500 characters of each entry's message and stack, and runs in a Worker that is stopped after 2 seconds; a search that runs out of time also answers a `Validation Error` (HTTP 400 through the bridge). See [ADR-0007](adrs/0007-log-search-time-limit.md).
 
 These read the log buffer the module keeps in the answering browser and answer
-in the `{success, data}` envelope. Optional fields (`stack`, `server.uptime`,
+in the `{success, data}` envelope. `logs` applies `level`, `since` and `source`
+to the whole buffer and then returns the last `lines` entries (50 unless set).
+
+`health` counts everybody's messages in `logs.recentErrors` and
+`logs.recentWarnings`, and this module's own in `logs.ownErrors` and
+`logs.ownWarnings`. `status` follows the module's own: `healthy`, `warning`
+from 1 error or 5 warnings, `critical` from 3 errors or 10 warnings.
+
+Only a Gamemaster's browser fills the buffer, and only while the API is
+enabled. Its console then names `console-capture.js` as the source of every
+message; add that file to the browser's ignore list to see the real one. Optional fields (`stack`, `server.uptime`,
 `performance.memory`) are omitted when absent; in a browser there is no
 process uptime or memory figure to report.
 
