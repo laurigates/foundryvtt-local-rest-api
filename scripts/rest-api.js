@@ -33,6 +33,11 @@ class FoundryLocalRestAPI {
     // Register module settings
     window.foundryLocalRestAPI.registerSettings();
 
+    // From init, so that errors while the world loads are in the log buffer
+    if (window.foundryLocalRestAPI.wantsLogCapture()) {
+      window.foundryLocalRestAPI.socketHandler.handlers.diagnostics.startLogCapture();
+    }
+
     // Start API server if enabled
     Hooks.once('ready', () => {
       window.foundryLocalRestAPI.onReady();
@@ -95,6 +100,18 @@ class FoundryLocalRestAPI {
       type: createApiConfigApp(foundry.applications.api),
       restricted: true
     });
+  }
+
+  /**
+   * Whether this client's log buffer can be asked for: the API is enabled, and
+   * the user is a Gamemaster, since only those answer requests.
+   */
+  wantsLogCapture() {
+    if (!game.settings.get('foundryvtt-local-rest-api', 'enable-api')) return false;
+    if (game.user) return game.user.isGM;
+    // game.user does not exist until setup
+    const user = game.data?.users?.find((u) => u._id === game.userId);
+    return !user || user.role >= CONST.USER_ROLES.ASSISTANT;
   }
 
   /**
@@ -218,6 +235,7 @@ class FoundryLocalRestAPI {
     try {
       // Only setup the socket handlers once - no bridge needed
       this.setupSocketHandlers();
+      if (this.wantsLogCapture()) this.socketHandler.handlers.diagnostics.startLogCapture();
 
       this.isEnabled = true;
 
@@ -249,6 +267,7 @@ class FoundryLocalRestAPI {
       game.socket.off(SOCKET_NAME, this.socketListener);
       this.socketListener = null;
     }
+    this.socketHandler.handlers.diagnostics.stopLogCapture();
 
     ui.notifications.info(
       game.i18n.localize('foundryvtt-local-rest-api.notifications.api-disabled')

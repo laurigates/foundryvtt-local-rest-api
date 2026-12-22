@@ -4,11 +4,45 @@
  * Provides log access and system health monitoring for external MCP integration
  */
 
+import { captureConsole } from '../console-capture.js';
 import { SEARCH_SCAN_CHARS, SearchTimeoutError, runLogSearch } from './log-search.js';
 
 /** HTTP query flags arrive as strings; 'false' must not read as true. */
 function isTrue(value) {
   return value === true || value === 'true' || value === '1';
+}
+
+/** Longest message, and stack, kept per entry; a logged document can run to megabytes. */
+const MAX_ENTRY_CHARS = 10000;
+
+/**
+ * One console argument as text. Errors have no enumerable fields, so
+ * JSON.stringify gives '{}' for them; circular objects and BigInts make it
+ * throw, which would reach whoever called the console.
+ */
+function formatLogArg(arg) {
+  if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+  if (typeof arg !== 'object' || arg === null) return String(arg);
+  try {
+    return JSON.stringify(arg) ?? String(arg);
+  } catch {
+    return Object.prototype.toString.call(arg);
+  }
+}
+
+/**
+ * Whether this module logged an entry, or its code was running when the error
+ * was raised. The capture itself is in the stack of every console.error.
+ */
+function isOwnEntry({ message, stack }) {
+  if (/Local REST API|^DiagnosticsAPI \|/.test(message)) return true;
+  return (stack ?? '')
+    .split('\n')
+    .some(
+      (frame) =>
+        frame.includes('modules/foundryvtt-local-rest-api/') &&
+        !/console-capture\.js|routes\/diagnostics\.js/.test(frame)
+    );
 }
 
 export class DiagnosticsAPI {
@@ -27,72 +61,63 @@ export class DiagnosticsAPI {
       /Permission denied/i,
       /Module.*not found/i
     ];
-    this.setupLogCapture();
+    this.stopCapture = null;
   }
 
   /**
-   * Setup console and FoundryVTT log capture
+   * Start filling the log buffer from the console and Foundry's hooks
    */
-  setupLogCapture() {
-    // Store original console methods
-    const originalConsole = {
-      log: console.log,
-      warn: console.warn,
-      error: console.error,
-      info: console.info
+  startLogCapture() {
+    if (this.stopCapture) return;
+
+    const stopConsole = captureConsole((level, args, stack) =>
+      this.captureLogEntry(level, args, stack)
+    );
+    const hooks = [
+      [
+        'ui.notification',
+        (notification) =>
+          this.captureLogEntry('notification', [notification?.message || notification])
+      ],
+      // Hooks.onError passes where the error was caught, then the error
+      [
+        'error',
+        (location, error) =>
+          this.captureLogEntry('error', [`${location}:`, error?.message ?? error], error?.stack)
+      ]
+    ];
+    const registered = hooks.map(([name, handler]) => [name, Hooks.on(name, handler)]);
+
+    this.stopCapture = () => {
+      stopConsole();
+      for (const [name, id] of registered) Hooks.off(name, id);
+      this.stopCapture = null;
     };
+  }
 
-    // Intercept console output
-    ['log', 'warn', 'error', 'info'].forEach((level) => {
-      console[level] = (...args) => {
-        // Call original console method
-        originalConsole[level](...args);
-
-        // Capture for our buffer
-        this.captureLogEntry(level, args);
-      };
-    });
-
-    // Hook into FoundryVTT notifications
-    if (typeof Hooks !== 'undefined') {
-      Hooks.on('ui.notification', (notification) => {
-        this.captureLogEntry('notification', [notification.message || notification]);
-      });
-
-      // Capture FoundryVTT errors
-      Hooks.on('error', (error) => {
-        this.captureLogEntry('error', [error.message || error.toString()], error.stack);
-      });
-
-      // Capture module errors
-      Hooks.on('init', () => {
-        window.addEventListener('error', (event) => {
-          this.captureLogEntry('error', [event.message], event.error?.stack);
-        });
-
-        window.addEventListener('unhandledrejection', (event) => {
-          this.captureLogEntry('error', [`Unhandled Promise Rejection: ${event.reason}`]);
-        });
-      });
-    }
+  /**
+   * Stop filling the log buffer
+   */
+  stopLogCapture() {
+    this.stopCapture?.();
   }
 
   /**
    * Capture a log entry to the buffer
    */
   captureLogEntry(level, args, stack = null) {
+    const message = args.map(formatLogArg).join(' ').slice(0, MAX_ENTRY_CHARS);
     const entry = {
       timestamp: new Date().toISOString(),
       level,
-      message: args
-        .map((arg) => (typeof arg === 'object' ? JSON.stringify(arg) : String(arg)))
-        .join(' '),
-      source: this.determineLogSource(args)
+      message,
+      source: this.determineLogSource(message)
     };
     // Absent rather than null: clients validate `stack` as an optional string
-    const entryStack = stack || (level === 'error' ? new Error().stack : null);
+    const errorArg = args.find((arg) => arg instanceof Error);
+    const entryStack = stack || errorArg?.stack || (level === 'error' ? new Error().stack : null);
     if (entryStack) {
-      entry.stack = entryStack;
+      entry.stack = entryStack.slice(0, MAX_ENTRY_CHARS);
     }
 
     this.logBuffer.push(entry);
@@ -106,8 +131,7 @@ export class DiagnosticsAPI {
   /**
    * Determine the source of a log entry
    */
-  determineLogSource(args) {
-    const message = args.join(' ');
+  determineLogSource(message) {
     if (message.includes('Foundry')) return 'foundry';
     if (message.includes('Module')) return 'module';
     if (message.includes('System')) return 'system';
@@ -241,6 +265,9 @@ export class DiagnosticsAPI {
 
       const errorCount = recentLogs.filter((log) => log.level === 'error').length;
       const warningCount = recentLogs.filter((log) => log.level === 'warn').length;
+      const ownLogs = recentLogs.filter(isOwnEntry);
+      const ownErrorCount = ownLogs.filter((log) => log.level === 'error').length;
+      const ownWarningCount = ownLogs.filter((log) => log.level === 'warn').length;
 
       // The module runs in a browser, where `process` does not exist; uptime
       // and memory are then omitted (clients treat them as optional, not null).
@@ -275,9 +302,11 @@ export class DiagnosticsAPI {
           bufferSize: this.logBuffer.length,
           recentErrors: errorCount,
           recentWarnings: warningCount,
+          ownErrors: ownErrorCount,
+          ownWarnings: ownWarningCount,
           errorRate: errorCount / Math.max(recentLogs.length, 1)
         },
-        status: this.determineHealthStatus(errorCount, warningCount)
+        status: this.determineHealthStatus(ownErrorCount, ownWarningCount)
       };
 
       res.json({ success: true, data: health });
@@ -360,7 +389,8 @@ export class DiagnosticsAPI {
   }
 
   /**
-   * Determine overall health status
+   * Health of this module, from its own errors and warnings. Any world with a
+   * few modules logs enough of other packages' messages to look critical.
    */
   determineHealthStatus(errorCount, warningCount) {
     if (errorCount === 0 && warningCount < 5) return 'healthy';
