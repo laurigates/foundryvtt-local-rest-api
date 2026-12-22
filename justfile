@@ -24,9 +24,9 @@ test-all: test test-bridge
 coverage:
     npm run test:coverage
 
-# Lint module and bridge server
+# Lint module, bridge server and module tests
 lint:
-    npx eslint scripts bridge-server
+    npx eslint scripts bridge-server tests
     npm run format:check
 
 # Format JavaScript with Biome
