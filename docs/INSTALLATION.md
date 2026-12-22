@@ -41,7 +41,7 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
    - Go to **Settings** → **Configure Settings** → **Module Settings**
    - Find **"Foundry Local REST API"** section
    - Check **"Enable REST API"** to activate the module
-   - Copy the **API Key** that's generated (you'll need this for the bridge server)
+   - Open **API Configuration**, generate an API key and copy it. It is shown once; you need it for the bridge server
    - Optionally enable **"Log API Requests"** for debugging
 
 ### 2. Set Up Bridge Server
@@ -169,23 +169,15 @@ pm2 startup
 
 ### Using Docker
 
-Create `bridge-server/Dockerfile`:
-```dockerfile
-FROM node:24-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY . .
-EXPOSE 3030
-CMD ["npm", "start"]
+Releases after 2.3.5 publish an image. From `bridge-server/`, where `.env` is:
+
+```bash
+docker run -d -p 127.0.0.1:3030:3030 --env-file .env \
+  ghcr.io/laurigates/foundryvtt-local-rest-api-bridge:latest
 ```
 
-Build and run:
-```bash
-cd bridge-server
-docker build -t foundry-bridge .
-docker run -d -p 3030:3030 --env-file .env foundry-bridge
-```
+To build it yourself, run `docker build -t foundry-bridge bridge-server`
+from the repository root.
 
 ### Environment Configuration
 

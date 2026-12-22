@@ -54,7 +54,7 @@ describe('SocketMessageHandler with bridge-shaped requests', () => {
       settings: { get: jest.fn().mockReturnValue(false) }
     };
     handler = new SocketMessageHandler();
-    handler.setApiKey(API_KEY);
+    handler.authenticate = async (message) => message;
   });
 
   describe('GET /api/actors/:id (actors.get)', () => {

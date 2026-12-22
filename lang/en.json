@@ -3,7 +3,7 @@
     "settings": {
       "api-key": {
         "name": "API Key",
-        "hint": "Generate and store an API key for external applications to authenticate with this REST API"
+        "hint": "The API key external applications use with this REST API. Only its public half is stored."
       },
       "enable-api": {
         "name": "Enable REST API",
@@ -29,6 +29,9 @@
       "enabled": "Enabled",
       "disabled": "Disabled",
       "api-key": "API Key",
+      "api-key-set": "Set, not shown again",
+      "api-key-none": "No API key generated",
+      "api-key-once": "Copy this key into the bridge server's API_KEY now. It is not stored and cannot be shown again.",
       "copy": "Copy Key",
       "regenerate": "Regenerate Key",
       "regenerate-confirm-title": "Regenerate API Key",
@@ -51,7 +54,11 @@
       "api-enabled": "Local REST API enabled on port {port}",
       "api-disabled": "Local REST API disabled",
       "invalid-api-key": "Invalid API key provided",
-      "api-key-generated": "New API key generated: {key}",
+      "api-key-generated": "New API key generated. Copy it from the API Configuration window; it is shown only there and only once.",
+      "api-key-missing": "Local REST API is enabled but has no API key. Generate one in the module settings under API Configuration.",
+      "api-key-migrated": "Local REST API: the API key was stored where players could read it. It has been removed and still works, but should be replaced: regenerate it under API Configuration and update the bridge server's API_KEY.",
+      "api-key-failed": "Local REST API: could not set up the API key. See the browser console for the reason.",
+      "insecure-context": "Local REST API cannot check API requests on this page. The Gamemaster must open Foundry over HTTPS or on localhost.",
       "unauthorized": "Unauthorized API access attempt"
     }
   }

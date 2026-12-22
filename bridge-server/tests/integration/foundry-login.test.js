@@ -11,8 +11,8 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { NOT_LOGGED_IN } from '../../lib/module-errors.js';
 import { FoundrySocketClient } from '../../lib/socket-client.js';
+import { MODULE_EVENT, relayResponse, serveWorld } from '../helpers/foundry-users.js';
 
-const EVENT = 'module.foundryvtt-local-rest-api';
 const USER_ID = 'Abcdefghij012345';
 
 function fakeFoundry() {
@@ -44,10 +44,10 @@ function fakeFoundry() {
     const session = /session=(\w+)/.exec(socket.handshake.headers.cookie ?? '')?.[1];
     const userId = sessions.get(session) ?? null;
     socket.emit('session', userId && { sessionId: session, userId });
-    socket.on(EVENT, ({ requestId }) => {
-      if (userId)
-        socket.emit(EVENT, { requestId, isResponse: true, success: true, data: { userId } });
+    socket.on(MODULE_EVENT, ({ requestId }) => {
+      if (userId) relayResponse(socket, { requestId, success: true, data: { userId } });
     });
+    if (userId) serveWorld(socket);
   });
 
   foundry.start = () =>

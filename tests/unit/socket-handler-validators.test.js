@@ -41,7 +41,7 @@ describe('SocketMessageHandler input validators (#47)', () => {
       settings: { get: jest.fn().mockReturnValue(false) }
     };
     handler = new SocketMessageHandler();
-    handler.setApiKey(API_KEY);
+    handler.authenticate = async (message) => message;
 
     // Record the request each route receives and answer with a stub.
     seen = {};
@@ -285,7 +285,7 @@ describe('ValidationSchemas.validateNumber is strict (#50)', () => {
       settings: { get: jest.fn().mockReturnValue(false) }
     };
     const handler = new SocketMessageHandler();
-    handler.setApiKey(API_KEY);
+    handler.authenticate = async (message) => message;
 
     const response = await handler.handleMessage(
       bridgeRequest('items.search', { query: { limit: '20abc' } })

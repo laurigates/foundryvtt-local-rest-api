@@ -3,25 +3,36 @@
  * These tests ensure both components agree on the message structure
  */
 
+import { signRequest, signingKey } from '../../lib/request-signer.js';
+import { openSigned } from '../helpers/signed-request.js';
+
 describe('Socket Message Contract', () => {
   describe('Request Message Format', () => {
-    const validRequestMessage = {
-      type: 'actors.search',
-      requestId: 'req_123_1234567890',
-      auth: {
-        apiKey: 'valid-api-key-here'
+    const apiKey = 'valid-api-key-here';
+    const message = signRequest(
+      signingKey(apiKey),
+      {
+        type: 'actors.search',
+        requestId: 'req_123_1234567890',
+        params: {
+          query: { type: 'character', limit: 10 },
+          params: { id: 'actor123' }
+        },
+        body: null
       },
-      params: {
-        query: { type: 'character', limit: 10 },
-        params: { id: 'actor123' }
-      },
-      body: null
-    };
+      'aaaaBridgeUser01'
+    );
+    const validRequestMessage = openSigned(message, apiKey);
+
+    test('the relayed message is exactly type, requestId, signed and signature', () => {
+      expect(Object.keys(message).sort()).toEqual(['requestId', 'signature', 'signed', 'type']);
+      expect(JSON.stringify(message)).not.toContain(apiKey);
+    });
 
     test('should have required fields', () => {
       expect(validRequestMessage).toHaveProperty('type');
       expect(validRequestMessage).toHaveProperty('requestId');
-      expect(validRequestMessage).toHaveProperty('auth');
+      expect(validRequestMessage).toHaveProperty('senderId');
       expect(validRequestMessage).toHaveProperty('params');
     });
 
@@ -48,11 +59,6 @@ describe('Socket Message Contract', () => {
 
     test('requestId should be unique identifier', () => {
       expect(validRequestMessage.requestId).toMatch(/^req_\d+_\d+$/);
-    });
-
-    test('auth should contain apiKey', () => {
-      expect(validRequestMessage.auth).toHaveProperty('apiKey');
-      expect(typeof validRequestMessage.auth.apiKey).toBe('string');
     });
 
     test('params should contain query and params objects', () => {

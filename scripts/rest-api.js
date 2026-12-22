@@ -3,7 +3,7 @@
  * Provides local HTTP endpoints for external integrations without third-party dependencies
  */
 
-import { AuthManager } from './auth.js';
+import { canVerifyRequests } from './auth.js';
 import { SocketMessageHandler } from './socket-handler.js';
 import { SocketBridge } from './socket-bridge.js';
 import { createApiConfigApp } from './api-config-app.js';
@@ -16,7 +16,6 @@ import {
 
 class FoundryLocalRestAPI {
   constructor() {
-    this.authManager = new AuthManager();
     this.socketHandler = new SocketMessageHandler();
     this.socketBridge = new SocketBridge();
     this.isEnabled = false;
@@ -60,17 +59,24 @@ class FoundryLocalRestAPI {
       }
     });
 
-    game.settings.register('foundryvtt-local-rest-api', 'api-key', {
+    // The public half of the API key. World settings are sent to every
+    // client, so the key itself is never stored (ADR-0008).
+    game.settings.register('foundryvtt-local-rest-api', 'api-key-verifier', {
       name: game.i18n.localize('foundryvtt-local-rest-api.settings.api-key.name'),
       hint: game.i18n.localize('foundryvtt-local-rest-api.settings.api-key.hint'),
       scope: 'world',
       config: false,
       type: String,
       default: '',
-      onChange: (value) => {
-        this.authManager.setApiKey(value);
-        this.socketHandler.setApiKey(value);
-      }
+      onChange: (value) => this.socketHandler.setVerifier(value)
+    });
+
+    // Held the key in plain text up to 2.x; read once by migrateApiKey, then emptied
+    game.settings.register('foundryvtt-local-rest-api', 'api-key', {
+      scope: 'world',
+      config: false,
+      type: String,
+      default: ''
     });
 
     game.settings.register('foundryvtt-local-rest-api', 'log-requests', {
@@ -94,39 +100,108 @@ class FoundryLocalRestAPI {
   /**
    * Called when FoundryVTT is ready
    */
-  onReady() {
+  async onReady() {
     console.log('Foundry Local REST API | FoundryVTT ready');
 
-    // Initialize auth manager
-    const apiKey = game.settings.get('foundryvtt-local-rest-api', 'api-key');
-    this.authManager.setApiKey(apiKey);
-    this.socketHandler.setApiKey(apiKey);
+    const isEnabled = game.settings.get('foundryvtt-local-rest-api', 'enable-api');
 
-    // Generate API key if none exists
-    if (!apiKey) {
-      this.generateApiKey();
+    // Every GM browser, not only the active GM's: the active GM can be the
+    // bridge itself, which runs no module code. Repeating this is harmless.
+    if (game.user.isGM && game.user.can('SETTINGS_MODIFY')) {
+      await this.migrateApiKey();
+      await this.removeUserKeys();
+      this.warnAboutKey(isEnabled);
     }
 
+    this.socketHandler.setVerifier(
+      game.settings.get('foundryvtt-local-rest-api', 'api-key-verifier')
+    );
+
     // Enable socket handlers if enabled
-    const isEnabled = game.settings.get('foundryvtt-local-rest-api', 'enable-api');
     if (isEnabled) {
       this.enableSocketHandlers();
     }
   }
 
   /**
-   * Generate a new API key
+   * Replace a key stored in plain text by 2.x with its verifier. The key keeps
+   * working, but players could read it, so the GM is told to regenerate it.
+   *
+   * An existing verifier stays: it may belong to a newer key, generated after
+   * an earlier run failed to empty the old setting.
    */
-  generateApiKey() {
-    const apiKey = this.authManager.generateApiKey();
-    game.settings.set('foundryvtt-local-rest-api', 'api-key', apiKey);
-    this.socketHandler.setApiKey(apiKey);
+  async migrateApiKey() {
+    const oldKey = game.settings.get('foundryvtt-local-rest-api', 'api-key');
+    if (!oldKey) return;
+    const hasVerifier = Boolean(game.settings.get('foundryvtt-local-rest-api', 'api-key-verifier'));
+    if (!hasVerifier && !canVerifyRequests()) return;
 
-    ui.notifications.info(
-      game.i18n.format('foundryvtt-local-rest-api.notifications.api-key-generated', { key: apiKey })
+    try {
+      if (!hasVerifier) {
+        const verifier = await this.socketHandler.authManager.deriveVerifier(oldKey);
+        await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+      }
+      await game.settings.set('foundryvtt-local-rest-api', 'api-key', '');
+    } catch (error) {
+      console.error('Foundry Local REST API | Could not migrate the API key:', error);
+      ui.notifications.error(
+        game.i18n.localize('foundryvtt-local-rest-api.notifications.api-key-failed')
+      );
+      return;
+    }
+    if (hasVerifier) return;
+    ui.notifications.warn(
+      game.i18n.localize('foundryvtt-local-rest-api.notifications.api-key-migrated'),
+      { permanent: true }
     );
+  }
 
-    console.log('Foundry Local REST API | Generated new API key:', apiKey);
+  /**
+   * Delete the per-user keys 2.x could store in user flags. Nothing accepts
+   * them any more, but every player can read them.
+   */
+  async removeUserKeys() {
+    for (const user of game.users) {
+      const flags = user.flags?.['foundryvtt-local-rest-api'] ?? {};
+      try {
+        for (const key of ['apiKey', 'apiKeyCreated']) {
+          if (key in flags) await user.unsetFlag('foundryvtt-local-rest-api', key);
+        }
+      } catch (error) {
+        console.warn('Foundry Local REST API | Could not remove an old user key:', error);
+      }
+    }
+  }
+
+  /**
+   * Say why an enabled API would refuse every request.
+   */
+  warnAboutKey(isEnabled) {
+    if (!isEnabled) return;
+    if (!canVerifyRequests()) {
+      ui.notifications.error(
+        game.i18n.localize('foundryvtt-local-rest-api.notifications.insecure-context'),
+        { permanent: true }
+      );
+    } else if (!game.settings.get('foundryvtt-local-rest-api', 'api-key-verifier')) {
+      ui.notifications.warn(
+        game.i18n.localize('foundryvtt-local-rest-api.notifications.api-key-missing')
+      );
+    }
+  }
+
+  /**
+   * Generate a new API key and store its verifier.
+   *
+   * @returns {Promise<string>} The key. Only the caller has it; it cannot be read back later.
+   */
+  async generateApiKey() {
+    const { authManager } = this.socketHandler;
+    const apiKey = authManager.generateApiKey();
+    const verifier = await authManager.deriveVerifier(apiKey);
+    await game.settings.set('foundryvtt-local-rest-api', 'api-key-verifier', verifier);
+    this.socketHandler.setVerifier(verifier);
+    return apiKey;
   }
 
   /**
@@ -210,7 +285,7 @@ class FoundryLocalRestAPI {
 
     let response;
     try {
-      response = await this.socketHandler.handleMessage(data);
+      response = await this.socketHandler.handleMessage(data, senderId);
     } catch (error) {
       console.error('Foundry Local REST API | Error handling socket message:', error);
       response = {

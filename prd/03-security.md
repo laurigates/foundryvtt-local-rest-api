@@ -6,7 +6,7 @@
 - **Algorithm**: crypto.randomBytes(32)
 - **Format**: 64-character hex string
 - **Uniqueness**: Cryptographically guaranteed
-- **Storage**: FoundryVTT world settings (encrypted by browser)
+- **Storage**: Public half only, in FoundryVTT world settings (ADR-0008)
 
 ### Key Validation
 - **Method**: Constant-time comparison
