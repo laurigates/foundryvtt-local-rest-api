@@ -60,7 +60,6 @@ an answer:
   item, scene and log the GM can. The world API key (ADR-0005) is the only
   gate. The per-user checks (LIMITED views, the Assistant gate on
   diagnostics) are kept and unit-tested with a non-GM `game.user`, but no
-  deployment reaches them. The query-system path that would pass another user
-  (`handleQueryRequest`) is registered under a `CONFIG` key Foundry does not
-  read. Checking as the bridge's own world user instead would change who can
-  read what, and needs its own ADR (decided 2026-11-28, #53).
+  deployment reaches them. Checking as the bridge's own world user instead
+  would change who can read what, and needs its own ADR (decided 2026-11-28,
+  #53).

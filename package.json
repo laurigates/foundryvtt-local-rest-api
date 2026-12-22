@@ -1,7 +1,7 @@
 {
   "name": "foundryvtt-local-rest-api",
   "version": "2.3.5",
-  "description": "A secure local REST API for FoundryVTT v13 with enhanced security, permission validation, and Query System support",
+  "description": "A secure local REST API for FoundryVTT v13 and v14",
   "main": "scripts/rest-api.js",
   "type": "module",
   "scripts": {

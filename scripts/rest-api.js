@@ -5,7 +5,6 @@
 
 import { canVerifyRequests } from './auth.js';
 import { SocketMessageHandler } from './socket-handler.js';
-import { SocketBridge } from './socket-bridge.js';
 import { createApiConfigApp } from './api-config-app.js';
 import {
   SOCKET_NAME,
@@ -17,7 +16,6 @@ import {
 class FoundryLocalRestAPI {
   constructor() {
     this.socketHandler = new SocketMessageHandler();
-    this.socketBridge = new SocketBridge();
     this.isEnabled = false;
   }
 
