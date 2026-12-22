@@ -191,7 +191,8 @@ class BridgeServer {
           diagnostics: '/api/diagnostics',
           compendium: '/api/compendium/search'
         },
-        documentation: 'https://github.com/yourusername/foundryvtt-local-rest-api#bridge-server'
+        documentation:
+          'https://github.com/laurigates/foundryvtt-local-rest-api/tree/main/bridge-server'
       });
     });
 

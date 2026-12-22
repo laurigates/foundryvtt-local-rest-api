@@ -40,10 +40,11 @@ Installing the module and bridge server, the API, integrations and troubleshooti
 8. Open **API Configuration**, generate an API key and copy it. It is shown once; you need it for the bridge server
 
 ### Step 2: Set Up Bridge Server
-1. Download and extract the bridge server:
+1. Get the bridge server from the repository. The release zip holds only the Foundry module:
    ```bash
-   wget https://github.com/laurigates/foundryvtt-local-rest-api/releases/latest/download/bridge-server.zip
-   unzip bridge-server.zip
+   git clone https://github.com/laurigates/foundryvtt-local-rest-api.git
+   cd foundryvtt-local-rest-api
+   git checkout vX.Y.Z   # the version of the installed module
    cd bridge-server
    ```
 
@@ -60,6 +61,8 @@ Installing the module and bridge server, the API, integrations and troubleshooti
 4. Edit `.env` with your settings:
    ```env
    FOUNDRY_URL=http://localhost:30000
+   FOUNDRY_USERNAME=your_world_user          # a user in the world, not a foundryvtt.com account
+   FOUNDRY_PASSWORD=your_world_user_password
    API_KEY=your_foundry_api_key_here
    API_PORT=3030
    REQUEST_TIMEOUT=5000

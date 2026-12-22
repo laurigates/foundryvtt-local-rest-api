@@ -16,7 +16,7 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
 
 ## Prerequisites
 
-- **FoundryVTT v11+** running on your system
+- **FoundryVTT v13 or v14** running on your system, with a Gamemaster logged in through a browser (that client answers the bridge's requests)
 - **Node.js 22.12+** installed for the bridge server
 - Basic familiarity with command line operations
 
@@ -28,7 +28,7 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
    - In FoundryVTT, go to **Setup** → **Add-on Modules** → **Install Module**
    - Paste this manifest URL:
      ```
-     https://github.com/yourusername/foundryvtt-local-rest-api/releases/latest/download/module.json
+     https://github.com/laurigates/foundryvtt-local-rest-api/releases/latest/download/module.json
      ```
    - Click **Install**
 
@@ -46,13 +46,13 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
 
 ### 2. Set Up Bridge Server
 
-1. **Download Bridge Server**:
-   - Download the complete release package:
-     ```bash
-     wget https://github.com/yourusername/foundryvtt-local-rest-api/releases/latest/download/foundryvtt-local-rest-api.zip
-     unzip foundryvtt-local-rest-api.zip
-     cd foundryvtt-local-rest-api/bridge-server
-     ```
+1. **Get the Bridge Server** from the repository. The release zip holds only the Foundry module:
+   ```bash
+   git clone https://github.com/laurigates/foundryvtt-local-rest-api.git
+   cd foundryvtt-local-rest-api
+   git checkout vX.Y.Z   # the version of the installed module
+   cd bridge-server
+   ```
 
 2. **Install Dependencies**:
    ```bash
@@ -69,6 +69,8 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
    ```env
    # FoundryVTT connection
    FOUNDRY_URL=http://localhost:30000
+   FOUNDRY_USERNAME=your_world_user
+   FOUNDRY_PASSWORD=your_world_user_password
    API_KEY=your_foundry_api_key_here
 
    # Bridge server settings
@@ -80,7 +82,7 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
    LOG_LEVEL=info
    ```
 
-   **Important**: Replace `your_foundry_api_key_here` with the API key from step 1.3.
+   **Important**: Replace `your_foundry_api_key_here` with the API key from step 1.3. The username and password are those of a user in the world, not a foundryvtt.com account; Foundry relays module messages only for logged-in users.
 
 5. **Start Bridge Server**:
    ```bash
@@ -134,6 +136,8 @@ External App → Bridge Server → Socket.io → FoundryVTT Module → Game Data
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `FOUNDRY_URL` | `http://localhost:30000` | FoundryVTT server URL |
+| `FOUNDRY_USERNAME` | *(required)* | World user the bridge logs in as |
+| `FOUNDRY_PASSWORD` | *(empty)* | That user's password; leave empty only if the user has none |
 | `API_KEY` | *(required)* | API key from FoundryVTT module |
 | `API_PORT` | `3030` | Port for bridge server |
 | `REQUEST_TIMEOUT` | `5000` | Timeout for FoundryVTT requests (ms) |
@@ -282,13 +286,12 @@ actors = response.json()
 ### Updating
 
 1. **Update FoundryVTT Module**:
-   - Download new module version
-   - Replace module files in FoundryVTT
-   - Restart FoundryVTT
+   - In FoundryVTT, go to **Setup** → **Add-on Modules** and click **Update** on the module
+   - Reload the Gamemaster's browser
 
 2. **Update Bridge Server**:
    - Stop bridge server
-   - Download new bridge server version
+   - Run `git fetch --tags` and `git checkout vX.Y.Z` with the module's version
    - Run `npm install` for new dependencies
    - Start bridge server
 
