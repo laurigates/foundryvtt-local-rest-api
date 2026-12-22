@@ -120,6 +120,21 @@ describe('item details from dnd5e 6.x data', () => {
     expect(api.formatItemDetail(rapier).properties).toEqual({ fin: true });
   });
 
+  test("a melee weapon's reach is reported beside its range", () => {
+    const range = { value: 20, long: 60, reach: 5, units: 'ft' };
+    expect(api.formatItemDetail(item('weapon', { range })).range).toEqual(range);
+    expect(api.formatItemDetail(item('loot', {})).range.reach).toBeNull();
+  });
+
+  test('a recovery formula string, as before dnd5e 4, does not break the detail', () => {
+    const wand = item('consumable', {
+      uses: { value: 3, max: 7, per: 'day', recovery: '1d6 + 1' }
+    });
+    const detail = api.formatItemDetail(wand);
+    expect(detail.uses).toEqual({ value: 3, max: 7, per: 'day', recovery: '1d6 + 1' });
+    expect(detail.recharge).toEqual({ value: null, charged: true });
+  });
+
   test('equipment without an armor class is not armor', () => {
     const ring = item('equipment', { type: { value: 'ring' }, armor: { value: null, dex: null } });
     const detail = api.formatItemDetail(ring);

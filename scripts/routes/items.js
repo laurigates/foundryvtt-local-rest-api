@@ -279,11 +279,12 @@ export class ItemsAPI {
    * Format limited uses. `per` is the first recovery period.
    */
   formatUses(system) {
-    const { value, max, spent, recovery } = system.uses ?? {};
+    const { value, max, spent, per, recovery } = system.uses ?? {};
     return {
       value: value ?? Math.max((Number(max) || 0) - (spent ?? 0), 0),
       max: max || 0,
-      per: recovery?.[0]?.period ?? null,
+      // dnd5e 4+: a list of recoveries; before, a formula beside `per`
+      per: recovery?.[0]?.period ?? per ?? null,
       recovery: recovery ?? null
     };
   }
@@ -292,7 +293,9 @@ export class ItemsAPI {
    * Format a "recharge 5-6" style recovery
    */
   formatRecharge(system) {
-    const recharge = system.uses?.recovery?.find((entry) => entry.period === 'recharge');
+    const { recovery } = system.uses ?? {};
+    const recharge =
+      Array.isArray(recovery) && recovery.find((entry) => entry.period === 'recharge');
     if (!recharge) return { value: null, charged: true };
     return { value: Number(recharge.formula) || 6, charged: !system.uses.spent };
   }
@@ -322,6 +325,7 @@ export class ItemsAPI {
       range: {
         value: range?.value || null,
         long: range?.long || null,
+        reach: range?.reach || null,
         units: range?.units || null
       },
       target: {
