@@ -2,6 +2,19 @@
  * World API endpoints for the Foundry Local REST API
  */
 
+/**
+ * @param {object} pkg  A world, system or module
+ * @returns {string|null} The names of the package's authors
+ */
+function authorNames(pkg) {
+  return (
+    Array.from(pkg.authors ?? [])
+      .map((author) => author.name)
+      .filter(Boolean)
+      .join(', ') || null
+  );
+}
+
 export class WorldAPI {
   /**
    * Get world information and statistics
@@ -41,14 +54,15 @@ export class WorldAPI {
       systemVersion: world.systemVersion,
       version: world.version,
       compatibility: world.compatibility,
-      authors: world.authors || [],
+      // A Set, which JSON turns into {}
+      authors: Array.from(world.authors ?? []),
 
       // System information
       gameSystem: {
         id: game.system.id,
         title: game.system.title,
         version: game.system.version,
-        author: game.system.author,
+        author: authorNames(game.system),
         description: game.system.description,
         url: game.system.url,
         license: game.system.license,
@@ -111,7 +125,7 @@ export class WorldAPI {
           id: id,
           title: module.title,
           version: module.version,
-          author: module.author
+          author: authorNames(module)
         })),
 
       // World settings (safe subset)
@@ -134,7 +148,7 @@ export class WorldAPI {
         label: pack.metadata.label,
         type: pack.metadata.type,
         system: pack.metadata.system,
-        module: pack.metadata.module,
+        module: pack.metadata.packageType === 'module' ? pack.metadata.packageName : null,
         path: pack.metadata.path,
         private: pack.private,
         size: pack.index.size
