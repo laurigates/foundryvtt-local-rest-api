@@ -226,13 +226,13 @@ describe('item details from dnd5e 6.x data', () => {
     });
   });
 
-  test.each([
-    [{ mode: 'prepared', prepared: true }],
-    [{ mode: 'always', prepared: false }]
-  ])('spell preparation %j from before dnd5e 5 is kept', (preparation) => {
-    const spell = item('spell', { level: 1, preparation });
-    expect(api.formatItemDetail(spell).spell.preparation).toEqual(preparation);
-  });
+  test.each([[{ mode: 'prepared', prepared: true }], [{ mode: 'always', prepared: false }]])(
+    'spell preparation %j from before dnd5e 5 is kept',
+    (preparation) => {
+      const spell = item('spell', { level: 1, preparation });
+      expect(api.formatItemDetail(spell).spell.preparation).toEqual(preparation);
+    }
+  );
 
   test('the deprecated preparation getter is not read when its successors exist', () => {
     const system = { level: 1, method: 'spell', prepared: 1 };
