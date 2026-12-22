@@ -10,7 +10,7 @@ What you deploy:
 | Part | Where it runs | How it ships |
 |---|---|---|
 | Module (`scripts/`, `lang/`, `templates/`) | Inside Foundry, in each browser client | Foundry installs it from the manifest URL |
-| Bridge (`bridge-server/`) | A Node process or container that can reach Foundry | Built from this repository |
+| Bridge (`bridge-server/`) | A Node process or container that can reach Foundry | Image `ghcr.io/laurigates/foundryvtt-local-rest-api-bridge`, one tag per release |
 
 The architecture and its constraints are in [ADR-0001](adrs/0001-module-plus-node-bridge.md)
 and [ADR-0004](adrs/0004-one-socket-event-one-answering-gm.md).
@@ -87,9 +87,9 @@ named `foundry` that listens on 30000:
 ```yaml
 services:
   rest-bridge:
-    # No published image yet: build bridge-server/ from a release tag.
-    build:
-      context: https://github.com/laurigates/foundryvtt-local-rest-api.git#vX.Y.Z:bridge-server
+    # Same release as the module. Published for releases after 2.3.5
+    # (linux/amd64 and linux/arm64).
+    image: ghcr.io/laurigates/foundryvtt-local-rest-api-bridge:X.Y.Z
     restart: unless-stopped
     depends_on:
       - foundry
@@ -200,6 +200,6 @@ From #5; read them before exposing the bridge anywhere:
 
 - **Module:** Foundry's **Update** button reads the manifest URL and installs
   the latest release.
-- **Bridge:** change the tag in the build context and rebuild
-  (`docker compose build rest-bridge && docker compose up -d rest-bridge`).
+- **Bridge:** change the image tag, then
+  `docker compose pull rest-bridge && docker compose up -d rest-bridge`.
   Keep the bridge and module on the same release.
