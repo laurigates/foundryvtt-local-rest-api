@@ -6,3 +6,6 @@ bridge-server/package-lock.json linguist-generated=true -diff
 
 # Release tooling output
 CHANGELOG.md linguist-generated=true
+
+# Generated: collapsed in diffs, left out of language stats.
+.release-please-manifest.json linguist-generated
