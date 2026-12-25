@@ -70,7 +70,7 @@ audit:
     npm audit --audit-level=moderate
     cd bridge-server && npm audit --audit-level=moderate
 
-# Remove caches, coverage and the generated module.json; keeps node_modules
+# Remove coverage and the generated module.json; keeps node_modules
 [group('project')]
 clean:
     rm -rf coverage bridge-server/coverage module.json
