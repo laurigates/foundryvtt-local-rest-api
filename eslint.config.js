@@ -25,7 +25,13 @@ const foundryGlobals = {
 
 export default [
   {
-    ignores: ['**/node_modules/**', '**/coverage/**', 'module.json']
+    ignores: [
+      '**/node_modules/**',
+      '**/coverage/**',
+      '**/.stryker-tmp/**',
+      '**/reports/**',
+      'module.json'
+    ]
   },
   js.configs.recommended,
   {

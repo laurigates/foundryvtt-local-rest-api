@@ -1,1236 +1,286 @@
 /**
- * Unit tests for the SocketMessageHandler
- * Tests socket message routing, authentication, response formatting, and error handling
+ * SocketMessageHandler: what each named operation reaches, and how refusals and
+ * failures are answered. The route handlers are stubs; everything else is real.
  */
 
-import { jest } from '@jest/globals';
+import { SocketMessageHandler } from '../../scripts/socket-handler.js';
 
-// Create a manual mock implementation instead of using jest.mock
-// This avoids issues with ES module hoisting
-class MockSocketMessageHandler {
-  constructor() {
-    this.authManager = {
-      setApiKey: jest.fn(),
-      validateApiKey: jest.fn().mockReturnValue(true),
-      getCurrentApiKey: jest.fn().mockReturnValue('test-api-key')
-    };
+const ID = 'actor00000000001';
+const gm = { id: 'gm1', name: 'Mestari', role: 4, isGM: true };
+const player = { id: 'p1', name: 'Pelaaja', role: 1, isGM: false };
 
-    this.handlers = {
-      actors: {
-        searchActors: jest.fn(),
-        getActor: jest.fn()
-      },
-      items: {
-        searchItems: jest.fn(),
-        getItem: jest.fn()
-      },
-      dice: {
-        rollDice: jest.fn()
-      },
-      scenes: {
-        searchScenes: jest.fn(),
-        getScene: jest.fn(),
-        getCurrentScene: jest.fn()
-      },
-      world: {
-        getWorldInfo: jest.fn()
-      },
-      diagnostics: {
-        getRecentLogs: jest.fn(),
-        searchLogs: jest.fn(),
-        getSystemHealth: jest.fn(),
-        diagnoseErrors: jest.fn()
-      }
-    };
-  }
+/** operation -> [handler category, method] */
+const OPERATIONS = {
+  'actors.search': ['actors', 'searchActors'],
+  'actors.get': ['actors', 'getActor'],
+  'items.search': ['items', 'searchItems'],
+  'items.get': ['items', 'getItem'],
+  'scenes.search': ['scenes', 'searchScenes'],
+  'scenes.get': ['scenes', 'getScene'],
+  'scenes.current': ['scenes', 'getCurrentScene'],
+  'world.info': ['world', 'getWorldInfo'],
+  'dice.roll': ['dice', 'rollDice'],
+  'compendium.search': ['compendium', 'searchCompendium'],
+  'diagnostics.logs': ['diagnostics', 'getRecentLogs'],
+  'diagnostics.search': ['diagnostics', 'searchLogs'],
+  'diagnostics.health': ['diagnostics', 'getSystemHealth'],
+  'diagnostics.errors': ['diagnostics', 'diagnoseErrors']
+};
 
-  setApiKey(apiKey) {
-    this.authManager.setApiKey(apiKey);
-  }
+let handler;
+let logRequests;
 
-  authenticate(auth) {
-    if (!auth || !auth.apiKey) {
-      return false;
-    }
-    return this.authManager.validateApiKey(auth.apiKey);
-  }
-
-  async handleMessage(data) {
-    const { type, endpoint, requestId, auth, params = {}, query = {}, body = {} } = data;
-
-    // Map endpoint to type if needed
-    let messageType = type;
-    if (!messageType && endpoint) {
-      const parts = endpoint.replace('/api/', '').split('/');
-      if (parts[0] === 'actors') {
-        messageType = params.id ? 'actors.get' : 'actors.search';
-      } else if (parts[0] === 'items') {
-        messageType = params.id ? 'items.get' : 'items.search';
-      } else if (parts[0] === 'scenes') {
-        messageType =
-          parts[1] === 'current' ? 'scenes.current' : params.id ? 'scenes.get' : 'scenes.search';
-      } else if (parts[0] === 'world') {
-        messageType = 'world.info';
-      } else if (parts[0] === 'dice' && parts[1] === 'roll') {
-        messageType = 'dice.roll';
-      } else if (parts[0] === 'diagnostics') {
-        messageType = `diagnostics.${parts[1] || 'health'}`;
-      }
-    }
-
-    // Merge query into params for compatibility
-    const mergedParams = { ...params, query: { ...params.query, ...query } };
-
-    try {
-      // Validate request format
-      if (!messageType || !requestId) {
-        return this.createErrorResponse(requestId, 'Invalid Request', 'Missing type or requestId');
-      }
-
-      // Handle status endpoint (no auth required)
-      if (messageType === 'status') {
-        return this.createSuccessResponse(requestId, {
-          status: 'ok',
-          module: 'foundryvtt-local-rest-api',
-          version: '0.1.0',
-          foundry: global.game.version,
-          world: global.game.world.id
-        });
-      }
-
-      // Authenticate request
-      if (!this.authenticate(auth)) {
-        this.logRequest(messageType, false);
-        return this.createErrorResponse(requestId, 'Unauthorized', 'Valid API key required');
-      }
-
-      this.logRequest(messageType, true);
-
-      // Route message to appropriate handler
-      const result = await this.routeMessage(messageType, mergedParams, body);
-      return this.createSuccessResponse(requestId, result);
-    } catch (error) {
-      console.error('Foundry Local REST API | Error handling socket message:', error);
-      return this.createErrorResponse(requestId, 'Internal Server Error', error.message);
-    }
-  }
-
-  async routeMessage(type, params, body) {
-    const [category, action] = type.split('.');
-
-    if (!category || !action) {
-      throw new Error(`Invalid message type format: ${type}`);
-    }
-
-    const handler = this.handlers[category];
-    if (!handler) {
-      throw new Error(`Unknown API category: ${category}`);
-    }
-
-    // Create mock req/res objects for existing handlers
-    const mockReq = this.createMockRequest(params, body);
-    const mockRes = this.createMockResponse();
-
-    // Route to appropriate method
-    switch (category) {
-      case 'actors':
-        await this.routeActorsMessage(handler, action, mockReq, mockRes);
-        break;
-      case 'items':
-        await this.routeItemsMessage(handler, action, mockReq, mockRes);
-        break;
-      case 'dice':
-        await this.routeDiceMessage(handler, action, mockReq, mockRes);
-        break;
-      case 'scenes':
-        await this.routeScenesMessage(handler, action, mockReq, mockRes);
-        break;
-      case 'world':
-        await this.routeWorldMessage(handler, action, mockReq, mockRes);
-        break;
-      case 'diagnostics':
-        await this.routeDiagnosticsMessage(handler, action, mockReq, mockRes);
-        break;
-      default:
-        throw new Error(`Unknown API category: ${category}`);
-    }
-
-    return mockRes.getData();
-  }
-
-  async routeActorsMessage(handler, action, req, res) {
-    switch (action) {
-      case 'search':
-        await handler.searchActors(req, res);
-        break;
-      case 'get':
-        if (!req.params.id) {
-          throw new Error('Actor ID required');
-        }
-        await handler.getActor(req, res);
-        break;
-      default:
-        throw new Error(`Unknown actors action: ${action}`);
-    }
-  }
-
-  async routeItemsMessage(handler, action, req, res) {
-    switch (action) {
-      case 'search':
-        await handler.searchItems(req, res);
-        break;
-      case 'get':
-        if (!req.params.id) {
-          throw new Error('Item ID required');
-        }
-        await handler.getItem(req, res);
-        break;
-      default:
-        throw new Error(`Unknown items action: ${action}`);
-    }
-  }
-
-  async routeDiceMessage(handler, action, req, res) {
-    switch (action) {
-      case 'roll':
-        await handler.rollDice(req, res);
-        break;
-      default:
-        throw new Error(`Unknown dice action: ${action}`);
-    }
-  }
-
-  async routeScenesMessage(handler, action, req, res) {
-    switch (action) {
-      case 'search':
-        await handler.searchScenes(req, res);
-        break;
-      case 'get':
-        if (!req.params.id) {
-          throw new Error('Scene ID required');
-        }
-        await handler.getScene(req, res);
-        break;
-      case 'current':
-        await handler.getCurrentScene(req, res);
-        break;
-      default:
-        throw new Error(`Unknown scenes action: ${action}`);
-    }
-  }
-
-  async routeWorldMessage(handler, action, req, res) {
-    switch (action) {
-      case 'info':
-        await handler.getWorldInfo(req, res);
-        break;
-      default:
-        throw new Error(`Unknown world action: ${action}`);
-    }
-  }
-
-  async routeDiagnosticsMessage(handler, action, req, res) {
-    switch (action) {
-      case 'logs':
-        await handler.getRecentLogs(req, res);
-        break;
-      case 'search':
-        await handler.searchLogs(req, res);
-        break;
-      case 'health':
-        await handler.getSystemHealth(req, res);
-        break;
-      case 'errors':
-        await handler.diagnoseErrors(req, res);
-        break;
-      default:
-        throw new Error(`Unknown diagnostics action: ${action}`);
-    }
-  }
-
-  createMockRequest(params, body) {
-    return {
-      query: params.query || {},
-      params: params.params || params || {},
-      body: body || {}
-    };
-  }
-
-  createMockResponse() {
-    let responseData = null;
-    let statusCode = 200;
-
-    const mockRes = {
-      json: (data) => {
-        responseData = data;
-        return mockRes;
-      },
-      status: (code) => {
-        statusCode = code;
-        return mockRes;
-      },
-      getData: () => {
-        if (statusCode !== 200) {
-          throw new Error(responseData?.message || `HTTP ${statusCode}`);
-        }
-        return responseData;
-      }
-    };
-
-    return mockRes;
-  }
-
-  createSuccessResponse(requestId, data) {
-    return {
-      requestId,
-      success: true,
-      result: data,
-      data
-    };
-  }
-
-  createErrorResponse(requestId, error, message) {
-    return {
-      requestId,
-      success: false,
-      error,
-      message
-    };
-  }
-
-  logRequest(type, authenticated) {
-    const logRequests = global.game.settings.get('foundryvtt-local-rest-api', 'log-requests');
-    if (logRequests) {
-      const authStatus = authenticated ? 'authenticated' : 'unauthorized';
-      console.log(`Foundry Local REST API | Socket message: ${type} (${authStatus})`);
-    }
-  }
+/** Replace the operation's route method with `answer(req, res)`. */
+function stubRoute(operation, answer = (_req, res) => res.json({ success: true, data: null })) {
+  const [category, method] = OPERATIONS[operation];
+  const stub = jest.fn(answer);
+  handler.handlers[category] = { [method]: stub };
+  return stub;
 }
 
-describe('SocketMessageHandler', () => {
-  let handler;
-  let mockAuthManager;
-  let mockHandlers;
+/** A request each operation's validator accepts. */
+function request(type, over = {}) {
+  return {
+    type,
+    requestId: 'req1',
+    params: { query: { query: 'orc', pattern: 'orc' }, params: { id: ID } },
+    body: { formula: '1d20' },
+    ...over
+  };
+}
 
-  beforeEach(() => {
-    // Reset all mocks
-    jest.clearAllMocks();
+beforeEach(() => {
+  logRequests = false;
+  global.game = {
+    user: gm,
+    version: '14.369',
+    system: { version: '6.0.6' },
+    world: { id: 'waterdeep' },
+    modules: new Map([['foundryvtt-local-rest-api', { version: '3.0.0' }]]),
+    actors: new Map([[ID, { id: ID }]]),
+    items: new Map(),
+    scenes: new Map(),
+    settings: { get: jest.fn((_module, key) => (key === 'log-requests' ? logRequests : '')) }
+  };
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  handler = new SocketMessageHandler();
+  handler.authenticate = jest.fn(async (message) => message);
+});
 
-    // Mock game object with proper structure
-    global.game = {
-      version: '11.0.0',
-      world: { id: 'test-world' },
-      settings: {
-        get: jest.fn().mockImplementation((module, setting) => {
-          if (module === 'foundryvtt-local-rest-api' && setting === 'log-requests') {
-            return false; // Default to no logging
-          }
-          return null;
-        })
-      }
-    };
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
-    // Create handler instance using the mock
-    handler = new MockSocketMessageHandler();
-
-    // Get references to mocked objects for verification
-    mockAuthManager = handler.authManager;
-    mockHandlers = handler.handlers;
+describe('routing', () => {
+  test('covers every operation that has a validator', () => {
+    expect(Object.keys(OPERATIONS).sort()).toEqual(Object.keys(handler.validators).sort());
   });
 
-  describe('constructor', () => {
-    test('should initialize with AuthManager', () => {
-      expect(handler.authManager).toBeDefined();
-      expect(typeof handler.authManager.setApiKey).toBe('function');
-      expect(typeof handler.authManager.validateApiKey).toBe('function');
-    });
+  test.each(Object.keys(OPERATIONS))('%s reaches its route and answers with it', async (type) => {
+    const answer = { success: true, data: { from: type } };
+    const route = stubRoute(type, (_req, res) => res.json(answer));
 
-    test('should initialize all API handlers', () => {
-      expect(mockHandlers.actors).toBeDefined();
-      expect(mockHandlers.items).toBeDefined();
-      expect(mockHandlers.dice).toBeDefined();
-      expect(mockHandlers.scenes).toBeDefined();
-      expect(mockHandlers.world).toBeDefined();
-      expect(mockHandlers.diagnostics).toBeDefined();
-    });
+    const response = await handler.handleMessage(request(type));
+
+    expect(response).toMatchObject({ requestId: 'req1', success: true, v13: true });
+    expect(response.result.data).toEqual(answer.data);
+    expect(response.data).toBe(response.result);
+    expect(route).toHaveBeenCalledTimes(1);
+    expect(route.mock.calls[0][0].user).toBe(gm);
   });
 
-  describe('setApiKey', () => {
-    test('should call AuthManager setApiKey', () => {
-      const testKey = 'test-api-key-123';
-
-      handler.setApiKey(testKey);
-
-      expect(mockAuthManager.setApiKey).toHaveBeenCalledWith(testKey);
-      expect(mockAuthManager.setApiKey).toHaveBeenCalledTimes(1);
-    });
+  test('a search passes the validated query on', async () => {
+    const route = stubRoute('actors.search');
+    await handler.handleMessage(request('actors.search', { query: { limit: '7' } }));
+    expect(route.mock.calls[0][0].query).toMatchObject({ query: 'orc', limit: 7 });
   });
 
-  describe('handleMessage - basic functionality', () => {
-    test('should handle status message without authentication', async () => {
-      const message = {
-        type: 'status',
-        requestId: 'req-123'
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response).toEqual({
-        requestId: 'req-123',
-        success: true,
-        result: {
-          status: 'ok',
-          module: 'foundryvtt-local-rest-api',
-          version: '0.1.0',
-          foundry: '11.0.0',
-          world: 'test-world'
-        },
-        data: {
-          status: 'ok',
-          module: 'foundryvtt-local-rest-api',
-          version: '0.1.0',
-          foundry: '11.0.0',
-          world: 'test-world'
-        }
-      });
-
-      // Should not validate auth for status
-      expect(mockAuthManager.validateApiKey).not.toHaveBeenCalled();
-    });
-
-    test('should return error for missing requestId', async () => {
-      const message = {
-        type: 'actors.search'
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response).toEqual({
-        requestId: undefined,
-        success: false,
-        error: 'Invalid Request',
-        message: 'Missing type or requestId'
-      });
-    });
-
-    test('should return error for missing type', async () => {
-      const message = {
-        requestId: 'req-123'
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response).toEqual({
-        requestId: 'req-123',
-        success: false,
-        error: 'Invalid Request',
-        message: 'Missing type or requestId'
-      });
-    });
+  test('a get passes the id on', async () => {
+    const route = stubRoute('items.get');
+    await handler.handleMessage(request('items.get'));
+    expect(route.mock.calls[0][0].params.id).toBe(ID);
   });
 
-  describe('handleMessage - authentication', () => {
-    test('should return unauthorized when auth is missing', async () => {
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123'
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response).toEqual({
-        requestId: 'req-123',
-        success: false,
-        error: 'Unauthorized',
-        message: 'Valid API key required'
-      });
-    });
-
-    test('should return unauthorized when API key is invalid', async () => {
-      mockAuthManager.validateApiKey.mockReturnValue(false);
-
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'invalid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response).toEqual({
-        requestId: 'req-123',
-        success: false,
-        error: 'Unauthorized',
-        message: 'Valid API key required'
-      });
-
-      expect(mockAuthManager.validateApiKey).toHaveBeenCalledWith('invalid-key');
-    });
-
-    test('should proceed with valid authentication', async () => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-
-      // Mock successful actor search
-      mockHandlers.actors.searchActors.mockImplementation((req, res) => {
-        res.json({ success: true, data: [] });
-      });
-
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockAuthManager.validateApiKey).toHaveBeenCalledWith('valid-key');
-      expect(mockHandlers.actors.searchActors).toHaveBeenCalled();
-    });
+  test('dice.roll passes the validated body on', async () => {
+    const route = stubRoute('dice.roll');
+    await handler.handleMessage(request('dice.roll', { body: { formula: ' 1d20 ', evil: 1 } }));
+    const { body } = route.mock.calls[0][0];
+    expect(body.formula.trim()).toBe('1d20');
+    expect(body).not.toHaveProperty('evil');
   });
 
-  describe('handleMessage - endpoint mapping', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should map /api/actors endpoint to actors.search', async () => {
-      mockHandlers.actors.searchActors.mockImplementation((req, res) => {
-        res.json({ success: true, data: [] });
-      });
-
-      const message = {
-        endpoint: '/api/actors',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.actors.searchActors).toHaveBeenCalled();
-    });
-
-    test('should map /api/actors/:id endpoint to actors.get', async () => {
-      mockHandlers.actors.getActor.mockImplementation((req, res) => {
-        res.json({ success: true, data: {} });
-      });
-
-      const message = {
-        endpoint: '/api/actors',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { id: 'actor-123' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.actors.getActor).toHaveBeenCalled();
-    });
-
-    test('should map /api/scenes/current endpoint to scenes.current', async () => {
-      mockHandlers.scenes.getCurrentScene.mockImplementation((req, res) => {
-        res.json({ success: true, data: {} });
-      });
-
-      const message = {
-        endpoint: '/api/scenes/current',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.scenes.getCurrentScene).toHaveBeenCalled();
-    });
-
-    test('should map /api/dice/roll endpoint to dice.roll', async () => {
-      mockHandlers.dice.rollDice.mockImplementation((req, res) => {
-        res.json({ success: true, data: {} });
-      });
-
-      const message = {
-        endpoint: '/api/dice/roll',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.dice.rollDice).toHaveBeenCalled();
-    });
-  });
-
-  describe('routeMessage - actors', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should route actors.search to searchActors handler', async () => {
-      mockHandlers.actors.searchActors.mockImplementation((req, res) => {
-        res.json({ actors: [] });
-      });
-
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { query: { name: 'test' } }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.actors.searchActors).toHaveBeenCalled();
-
-      const callArgs = mockHandlers.actors.searchActors.mock.calls[0];
-      expect(callArgs[0].query).toEqual({ name: 'test' });
-    });
-
-    test('should route actors.get to getActor handler', async () => {
-      mockHandlers.actors.getActor.mockImplementation((req, res) => {
-        res.json({ actor: {} });
-      });
-
-      const message = {
-        type: 'actors.get',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { params: { id: 'actor-123' } }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.actors.getActor).toHaveBeenCalled();
-
-      const callArgs = mockHandlers.actors.getActor.mock.calls[0];
-      expect(callArgs[0].params.id).toBe('actor-123');
-    });
-
-    test('should throw error for actors.get without ID', async () => {
-      const message = {
-        type: 'actors.get',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: {}
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.error).toBe('Internal Server Error');
-      expect(response.message).toBe('Actor ID required');
-    });
-
-    test('should throw error for unknown actors action', async () => {
-      const message = {
-        type: 'actors.unknown',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.error).toBe('Internal Server Error');
-      expect(response.message).toBe('Unknown actors action: unknown');
-    });
-  });
-
-  describe('routeMessage - items', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should route items.search to searchItems handler', async () => {
-      mockHandlers.items.searchItems.mockImplementation((req, res) => {
-        res.json({ items: [] });
-      });
-
-      const message = {
-        type: 'items.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { query: { type: 'weapon' } }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.items.searchItems).toHaveBeenCalled();
-    });
-
-    test('should route items.get to getItem handler', async () => {
-      mockHandlers.items.getItem.mockImplementation((req, res) => {
-        res.json({ item: {} });
-      });
-
-      const message = {
-        type: 'items.get',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { params: { id: 'item-123' } }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.items.getItem).toHaveBeenCalled();
-    });
-  });
-
-  describe('routeMessage - dice', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should route dice.roll to rollDice handler', async () => {
-      mockHandlers.dice.rollDice.mockImplementation((req, res) => {
-        res.json({ roll: { total: 15 } });
-      });
-
-      const message = {
-        type: 'dice.roll',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        body: { formula: '1d20' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.dice.rollDice).toHaveBeenCalled();
-
-      const callArgs = mockHandlers.dice.rollDice.mock.calls[0];
-      expect(callArgs[0].body.formula).toBe('1d20');
-    });
-
-    test('should throw error for unknown dice action', async () => {
-      const message = {
-        type: 'dice.unknown',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.message).toBe('Unknown dice action: unknown');
-    });
-  });
-
-  describe('routeMessage - scenes', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should route scenes.search to searchScenes handler', async () => {
-      mockHandlers.scenes.searchScenes.mockImplementation((req, res) => {
-        res.json({ scenes: [] });
-      });
-
-      const message = {
-        type: 'scenes.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.scenes.searchScenes).toHaveBeenCalled();
-    });
-
-    test('should route scenes.current to getCurrentScene handler', async () => {
-      mockHandlers.scenes.getCurrentScene.mockImplementation((req, res) => {
-        res.json({ scene: {} });
-      });
-
-      const message = {
-        type: 'scenes.current',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.scenes.getCurrentScene).toHaveBeenCalled();
-    });
-
-    test('should route scenes.get to getScene handler', async () => {
-      mockHandlers.scenes.getScene.mockImplementation((req, res) => {
-        res.json({ scene: {} });
-      });
-
-      const message = {
-        type: 'scenes.get',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { params: { id: 'scene-123' } }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.scenes.getScene).toHaveBeenCalled();
-    });
-  });
-
-  describe('routeMessage - world', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should route world.info to getWorldInfo handler', async () => {
-      mockHandlers.world.getWorldInfo.mockImplementation((req, res) => {
-        res.json({ world: {} });
-      });
-
-      const message = {
-        type: 'world.info',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.world.getWorldInfo).toHaveBeenCalled();
-    });
-
-    test('should throw error for unknown world action', async () => {
-      const message = {
-        type: 'world.unknown',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.message).toBe('Unknown world action: unknown');
-    });
-  });
-
-  describe('routeMessage - diagnostics', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should route diagnostics.logs to getRecentLogs handler', async () => {
-      mockHandlers.diagnostics.getRecentLogs.mockImplementation((req, res) => {
-        res.json({ logs: [] });
-      });
-
-      const message = {
-        type: 'diagnostics.logs',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.diagnostics.getRecentLogs).toHaveBeenCalled();
-    });
-
-    test('should route diagnostics.search to searchLogs handler', async () => {
-      mockHandlers.diagnostics.searchLogs.mockImplementation((req, res) => {
-        res.json({ logs: [] });
-      });
-
-      const message = {
-        type: 'diagnostics.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.diagnostics.searchLogs).toHaveBeenCalled();
-    });
-
-    test('should route diagnostics.health to getSystemHealth handler', async () => {
-      mockHandlers.diagnostics.getSystemHealth.mockImplementation((req, res) => {
-        res.json({ health: 'ok' });
-      });
-
-      const message = {
-        type: 'diagnostics.health',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.diagnostics.getSystemHealth).toHaveBeenCalled();
-    });
-
-    test('should route diagnostics.errors to diagnoseErrors handler', async () => {
-      mockHandlers.diagnostics.diagnoseErrors.mockImplementation((req, res) => {
-        res.json({ errors: [] });
-      });
-
-      const message = {
-        type: 'diagnostics.errors',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.diagnostics.diagnoseErrors).toHaveBeenCalled();
-    });
-  });
-
-  describe('error handling', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should handle invalid message type format', async () => {
-      const message = {
-        type: 'invalid-format',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.error).toBe('Internal Server Error');
-      expect(response.message).toBe('Invalid message type format: invalid-format');
-    });
-
-    test('should handle unknown API category', async () => {
-      const message = {
-        type: 'unknown.action',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.error).toBe('Internal Server Error');
-      expect(response.message).toBe('Unknown API category: unknown');
-    });
-
-    test('should handle handler throwing error', async () => {
-      mockHandlers.actors.searchActors.mockImplementation(() => {
-        throw new Error('Handler error');
-      });
-
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.error).toBe('Internal Server Error');
-      expect(response.message).toBe('Handler error');
-    });
-
-    test('should handle handler returning error status', async () => {
-      mockHandlers.actors.searchActors.mockImplementation((req, res) => {
-        res.status(400).json({ message: 'Bad request' });
-      });
-
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.error).toBe('Internal Server Error');
-      expect(response.message).toBe('Bad request');
-    });
-  });
-
-  describe('mock request/response objects', () => {
-    test('should create proper mock request object', () => {
-      const params = {
-        query: { name: 'test' },
-        params: { id: '123' }
-      };
-      const body = { data: 'value' };
-
-      const mockReq = handler.createMockRequest(params, body);
-
-      expect(mockReq).toEqual({
-        query: { name: 'test' },
-        params: { id: '123' },
-        body: { data: 'value' }
-      });
-    });
-
-    test('should handle empty params and body', () => {
-      const mockReq = handler.createMockRequest({}, {});
-
-      expect(mockReq).toEqual({
-        query: {},
-        params: {},
-        body: {}
-      });
-    });
-
-    test('should create proper mock response object', () => {
-      const mockRes = handler.createMockResponse();
-
-      expect(mockRes.json).toBeInstanceOf(Function);
-      expect(mockRes.status).toBeInstanceOf(Function);
-      expect(mockRes.getData).toBeInstanceOf(Function);
-    });
-
-    test('should handle response data flow', () => {
-      const mockRes = handler.createMockResponse();
-      const testData = { result: 'success' };
-
-      mockRes.json(testData);
-      const data = mockRes.getData();
-
-      expect(data).toEqual(testData);
-    });
-
-    test('should handle error status codes', () => {
-      const mockRes = handler.createMockResponse();
-      const errorData = { message: 'Not found' };
-
-      mockRes.status(404).json(errorData);
-
-      expect(() => mockRes.getData()).toThrow('Not found');
-    });
-  });
-
-  describe('response formatting', () => {
-    test('should create success response with proper format', () => {
-      const requestId = 'req-123';
-      const data = { result: 'test' };
-
-      const response = handler.createSuccessResponse(requestId, data);
-
-      expect(response).toEqual({
-        requestId: 'req-123',
-        success: true,
-        result: { result: 'test' },
-        data: { result: 'test' }
-      });
-    });
-
-    test('should create error response with proper format', () => {
-      const requestId = 'req-123';
-      const error = 'Test Error';
-      const message = 'Error message';
-
-      const response = handler.createErrorResponse(requestId, error, message);
-
-      expect(response).toEqual({
-        requestId: 'req-123',
-        success: false,
-        error: 'Test Error',
-        message: 'Error message'
-      });
-    });
-  });
-
-  describe('request logging', () => {
-    test('should not log when logging is disabled', () => {
-      global.game.settings.get.mockReturnValue(false);
-      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
-
-      handler.logRequest('actors.search', true);
-
-      expect(consoleSpy).not.toHaveBeenCalled();
-      consoleSpy.mockRestore();
-    });
-
-    test('should log when logging is enabled', () => {
-      global.game.settings.get.mockReturnValue(true);
-      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
-
-      handler.logRequest('actors.search', true);
-
-      expect(consoleSpy).toHaveBeenCalledWith(
-        'Foundry Local REST API | Socket message: actors.search (authenticated)'
+  test.each(['scenes.current', 'world.info', 'diagnostics.health'])(
+    '%s passes nothing the caller sent',
+    async (type) => {
+      const route = stubRoute(type);
+      await handler.handleMessage(request(type));
+      expect(route.mock.calls[0][0]).toMatchObject({ query: {}, params: {} });
+    }
+  );
+
+  test.each(['actors', 'items', 'dice', 'scenes', 'world', 'diagnostics', 'compendium'])(
+    '%s refuses an unknown action',
+    async (category) => {
+      await expect(handler.routeMessage(`${category}.drop`, {}, {}, gm)).rejects.toThrow(
+        `Unknown ${category} action: drop`
       );
-      consoleSpy.mockRestore();
-    });
+    }
+  );
 
-    test('should log unauthorized requests', () => {
-      global.game.settings.get.mockReturnValue(true);
-      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
+  test.each([
+    ['actors.get', 'Actor ID required'],
+    ['items.get', 'Item ID required'],
+    ['scenes.get', 'Scene ID required']
+  ])('%s needs an id', async (type, message) => {
+    await expect(handler.routeMessage(type, {}, {}, gm)).rejects.toThrow(message);
+  });
 
-      handler.logRequest('actors.search', false);
+  test.each([
+    ['actors', 'Invalid message type format: actors'],
+    ['.search', 'Invalid message type format: .search'],
+    ['macros.run', 'Unknown API category: macros']
+  ])('routeMessage refuses %s', async (type, message) => {
+    await expect(handler.routeMessage(type, {}, {}, gm)).rejects.toThrow(message);
+  });
+});
 
-      expect(consoleSpy).toHaveBeenCalledWith(
-        'Foundry Local REST API | Socket message: actors.search (unauthorized)'
-      );
-      consoleSpy.mockRestore();
+describe('mapEndpointToType', () => {
+  test.each([
+    ['/api/actors', {}, 'actors.search'],
+    ['/api/actors/x', { id: 'x' }, 'actors.get'],
+    ['/api/items', {}, 'items.search'],
+    ['/api/items/x', { id: 'x' }, 'items.get'],
+    ['/api/scenes', {}, 'scenes.search'],
+    ['/api/scenes/x', { id: 'x' }, 'scenes.get'],
+    ['/api/scenes/current', {}, 'scenes.current'],
+    ['/api/world', {}, 'world.info'],
+    ['/api/dice/roll', {}, 'dice.roll'],
+    ['/api/dice', {}, null],
+    ['/api/diagnostics', {}, 'diagnostics.health'],
+    ['/api/diagnostics/logs', {}, 'diagnostics.logs'],
+    ['/api/compendium/search', {}, 'compendium.search'],
+    ['/api/compendium', {}, null],
+    ['/api/macros', {}, null]
+  ])('%s with %j is %s', (endpoint, params, type) => {
+    expect(handler.mapEndpointToType(endpoint, params)).toBe(type);
+  });
+
+  test('is used when the request has an endpoint instead of a type', async () => {
+    const route = stubRoute('world.info');
+    await handler.handleMessage(request(undefined, { endpoint: '/api/world' }));
+    expect(route).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('refusals and failures', () => {
+  test('status needs no key and names the versions', async () => {
+    const response = await handler.handleMessage({ type: 'status', requestId: 'req1' });
+    expect(handler.authenticate).not.toHaveBeenCalled();
+    expect(response.data).toEqual({
+      status: 'ok',
+      module: 'foundryvtt-local-rest-api',
+      version: '3.0.0',
+      foundry: '14.369',
+      system: '6.0.6',
+      world: 'waterdeep',
+      v13Features: true,
+      querySystemEnabled: false
     });
   });
 
-  describe('parameter merging', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-      mockHandlers.actors.searchActors.mockImplementation((req, res) => {
-        res.json({ query: req.query });
-      });
-    });
-
-    test('should merge query parameters correctly', async () => {
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { query: { name: 'existing' } },
-        query: { type: 'character', limit: '10' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-
-      const callArgs = mockHandlers.actors.searchActors.mock.calls[0];
-      expect(callArgs[0].query).toEqual({
-        name: 'existing',
-        type: 'character',
-        limit: '10'
-      });
-    });
-
-    test('should handle missing query parameters', async () => {
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: {}
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-
-      const callArgs = mockHandlers.actors.searchActors.mock.calls[0];
-      expect(callArgs[0].query).toEqual({});
-    });
+  test.each([
+    [{}, 'Valid API key required'],
+    [{ auth: { apiKey: 'plain' } }, expect.stringContaining('update the bridge')]
+  ])('a message that fails authentication (%j) is Unauthorized', async (over, message) => {
+    const route = stubRoute('world.info');
+    handler.authenticate.mockResolvedValue(null);
+    const response = await handler.handleMessage(request('world.info', over), 'sender1');
+    expect(response).toMatchObject({ success: false, error: 'Unauthorized', message });
+    expect(handler.authenticate).toHaveBeenCalledWith(expect.anything(), 'sender1');
+    expect(route).not.toHaveBeenCalled();
   });
 
-  describe('authentication edge cases', () => {
-    test('should handle auth object without apiKey', async () => {
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: {}
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.error).toBe('Unauthorized');
-    });
-
-    test('should handle null auth object', async () => {
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: null
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(false);
-      expect(response.error).toBe('Unauthorized');
-    });
-
-    test('should call validateApiKey with correct parameter', async () => {
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'test-key-value' }
-      };
-
-      await handler.handleMessage(message);
-
-      expect(mockAuthManager.validateApiKey).toHaveBeenCalledWith('test-key-value');
-    });
+  test.each([
+    ['a type', { type: undefined }],
+    ['a request id', { requestId: undefined }]
+  ])('a request without %s is invalid', async (_name, over) => {
+    const response = await handler.handleMessage(request('world.info', over));
+    expect(response).toMatchObject({ success: false, error: 'Invalid Request' });
   });
 
-  describe('integration scenarios', () => {
-    beforeEach(() => {
-      mockAuthManager.validateApiKey.mockReturnValue(true);
-    });
-
-    test('should handle complete workflow for actors search', async () => {
-      const mockActors = [{ id: 'actor-1', name: 'Test Actor' }];
-      mockHandlers.actors.searchActors.mockImplementation((req, res) => {
-        res.json({
-          success: true,
-          data: mockActors,
-          total: 1
-        });
+  test.each(['actors.delete', 'constructor', 'toString'])(
+    '%s is not an operation',
+    async (type) => {
+      const response = await handler.handleMessage(request(type));
+      expect(response).toMatchObject({
+        error: 'Validation Error',
+        message: `Unknown operation: ${type}`
       });
+    }
+  );
 
-      const message = {
-        type: 'actors.search',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { query: { name: 'test' } }
-      };
+  test('tolerates null params', async () => {
+    stubRoute('actors.search');
+    const response = await handler.handleMessage(request('actors.search', { params: null }));
+    expect(response.success).toBe(true);
+  });
 
-      const response = await handler.handleMessage(message);
+  test.each([
+    [404, { message: 'No such scene' }, 'Internal Server Error', 'No such scene'],
+    [500, undefined, 'Internal Server Error', 'HTTP 500'],
+    [400, { error: 'Validation Error', message: 'Bad' }, 'Validation Error', 'Bad']
+  ])('a route answering %i with %j', async (status, body, error, message) => {
+    stubRoute('world.info', (_req, res) => res.status(status).json(body));
+    const response = await handler.handleMessage(request('world.info'));
+    expect(response).toMatchObject({ requestId: 'req1', success: false, error, message });
+  });
 
-      expect(response.success).toBe(true);
-      expect(response.requestId).toBe('req-123');
-      expect(response.result).toEqual({
-        success: true,
-        data: mockActors,
-        total: 1
-      });
-
-      // Verify authentication was checked
-      expect(mockAuthManager.validateApiKey).toHaveBeenCalledWith('valid-key');
-
-      // Verify handler was called with correct parameters
-      expect(mockHandlers.actors.searchActors).toHaveBeenCalled();
-      const callArgs = mockHandlers.actors.searchActors.mock.calls[0];
-      expect(callArgs[0].query).toEqual({ name: 'test' });
+  test('a player may not read the logs', async () => {
+    game.user = player;
+    const route = stubRoute('diagnostics.logs');
+    const response = await handler.handleMessage(request('diagnostics.logs'));
+    expect(response).toMatchObject({
+      error: 'Forbidden',
+      message: "Operation 'diagnostics.logs' requires Assistant GM role or higher"
     });
+    expect(route).not.toHaveBeenCalled();
+  });
 
-    test('should handle endpoint-based routing with parameters', async () => {
-      mockHandlers.actors.getActor.mockImplementation((req, res) => {
-        res.json({ success: true, data: { id: req.params.id, name: 'Found Actor' } });
-      });
-
-      const message = {
-        endpoint: '/api/actors',
-        requestId: 'req-123',
-        auth: { apiKey: 'valid-key' },
-        params: { id: 'actor-456' },
-        query: { detailed: 'true' }
-      };
-
-      const response = await handler.handleMessage(message);
-
-      expect(response.success).toBe(true);
-      expect(mockHandlers.actors.getActor).toHaveBeenCalled();
-
-      const callArgs = mockHandlers.actors.getActor.mock.calls[0];
-      expect(callArgs[0].params.id).toBe('actor-456');
-      expect(callArgs[0].query.detailed).toBe('true');
+  test('a user without a role may not roll dice', async () => {
+    game.user = { ...player, role: 0 };
+    const route = stubRoute('dice.roll');
+    const response = await handler.handleMessage(request('dice.roll'));
+    expect(response).toMatchObject({
+      error: 'Forbidden',
+      message: 'Insufficient permissions to roll dice'
     });
+    expect(route).not.toHaveBeenCalled();
+  });
+});
+
+describe('request log', () => {
+  const lines = () => console.log.mock.calls.map(([line]) => line);
+
+  test('is off unless the setting is on', async () => {
+    stubRoute('world.info');
+    await handler.handleMessage(request('world.info'));
+    expect(lines()).toEqual([]);
+  });
+
+  test('names the operation, the user and the outcome', async () => {
+    logRequests = true;
+    stubRoute('world.info');
+    await handler.handleMessage(request('world.info'));
+    game.user = player;
+    await handler.handleMessage(request('diagnostics.logs'));
+    handler.authenticate.mockResolvedValue(null);
+    game.user = null;
+    await handler.handleMessage(request('world.info'));
+    expect(lines()).toEqual([
+      'Foundry Local REST API | world.info [Mestari:Game Master] (authenticated)',
+      'Foundry Local REST API | diagnostics.logs [Pelaaja:Player] (unauthorized) - Permission denied',
+      'Foundry Local REST API | world.info [anonymous] (unauthorized)'
+    ]);
   });
 });

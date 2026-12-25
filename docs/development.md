@@ -114,9 +114,22 @@ npm run test:all
 - **E2E Tests**: Complete HTTP → Socket → Response flow, against a mock FoundryVTT. CI never runs a real one; check live behaviour by hand on the harness
 - **Security Tests**: Timing attack prevention, authentication validation
 
-Current coverage exceeds 80% for critical files (auth, socket-client, core routes).
+`npm run test:coverage` fails below the floors in each `jest.config.js`.
 
-See [TEST_COVERAGE_REPORT.md](../TEST_COVERAGE_REPORT.md) for detailed coverage metrics.
+### Mutation Tests
+
+Coverage counts lines that ran, not lines that were checked.
+[Stryker](https://stryker-mutator.io) changes the code in small ways and reports
+each change no test noticed:
+
+```bash
+npm run test:mutation                                   # module, from the root
+npm run test:mutation -- --mutate scripts/auth.js       # one file
+cd bridge-server && npm run test:mutation               # bridge
+```
+
+The report is `reports/mutation/mutation.html`. CI runs both weekly
+(`mutation.yml`) and fails below the `break` score in each `stryker.config.json`.
 
 ## Support
 

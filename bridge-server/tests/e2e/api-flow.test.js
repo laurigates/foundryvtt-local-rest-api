@@ -33,8 +33,9 @@ describe('E2E API Flow Tests', () => {
   let bridgeServer;
   let mockFoundryServer;
   let testApiKey = 'test_api_key_12345';
-  let testPort = 3035; // Different from default to avoid conflicts
-  let mockFoundryPort = 30003;
+  // Free ports picked by the OS, so parallel test runs do not collide
+  let testPort;
+  let mockFoundryPort;
 
   // Mock FoundryVTT responses for different endpoints
   const mockResponses = {
@@ -238,8 +239,8 @@ describe('E2E API Flow Tests', () => {
    * Simulates the FoundryVTT module's socket.io server
    */
   class MockFoundryServer {
-    constructor(port = 30001) {
-      this.port = port;
+    constructor() {
+      this.port = null;
       this.httpServer = null;
       this.io = null;
       this.connectedSockets = new Map();
@@ -259,10 +260,11 @@ describe('E2E API Flow Tests', () => {
       this.setupEventHandlers();
 
       return new Promise((resolve, reject) => {
-        this.httpServer.listen(this.port, (error) => {
+        this.httpServer.listen(0, (error) => {
           if (error) {
             reject(error);
           } else {
+            this.port = this.httpServer.address().port;
             console.log(`[MockFoundryServer] Started on port ${this.port}`);
             resolve();
           }
@@ -383,12 +385,12 @@ describe('E2E API Flow Tests', () => {
 
   beforeAll(async () => {
     // Start mock FoundryVTT server
-    mockFoundryServer = new MockFoundryServer(mockFoundryPort);
+    mockFoundryServer = new MockFoundryServer();
     await mockFoundryServer.start();
+    mockFoundryPort = mockFoundryServer.port;
 
     // Create bridge server instance with test configuration
     process.env.API_KEY = testApiKey;
-    process.env.API_PORT = testPort.toString();
     process.env.FOUNDRY_URL = `http://localhost:${mockFoundryPort}`;
     process.env.REQUEST_TIMEOUT = '2000';
     process.env.LOG_LEVEL = 'error'; // Suppress logs during testing
@@ -396,6 +398,7 @@ describe('E2E API Flow Tests', () => {
     // Start bridge server
     bridgeServer = new BridgeServer();
     await bridgeServer.start();
+    testPort = bridgeServer.port;
 
     // Wait for connections to stabilize
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -412,7 +415,6 @@ describe('E2E API Flow Tests', () => {
 
     // Clear environment variables
     delete process.env.API_KEY;
-    delete process.env.API_PORT;
     delete process.env.FOUNDRY_URL;
     delete process.env.REQUEST_TIMEOUT;
     delete process.env.LOG_LEVEL;
@@ -858,7 +860,7 @@ describe('E2E API Flow Tests', () => {
 class BridgeServer {
   constructor() {
     this.app = express();
-    this.port = parseInt(process.env.API_PORT) || 3031;
+    this.port = null;
     this.foundryUrl = process.env.FOUNDRY_URL || 'http://localhost:30001';
     this.apiKey = process.env.API_KEY;
     this.requestTimeout = parseInt(process.env.REQUEST_TIMEOUT) || 5000;
@@ -887,10 +889,11 @@ class BridgeServer {
 
     // Start HTTP server
     return new Promise((resolve, reject) => {
-      this.server = this.app.listen(this.port, (error) => {
+      this.server = this.app.listen(0, (error) => {
         if (error) {
           reject(error);
         } else {
+          this.port = this.server.address().port;
           resolve();
         }
       });
