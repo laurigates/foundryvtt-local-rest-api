@@ -53,6 +53,15 @@ foundryvtt-local-rest-api/
 - Consistent response format across all endpoints
 - Standard HTTP server allows integration with any REST client
 
+### Two npm Lockfiles
+
+The module and the bridge server each have their own `package.json` and
+`package-lock.json`, on purpose (#38). The bridge image builds from
+`bridge-server/` alone, and advisories in the bridge's runtime dependencies stay
+separate from the module's, which are development only. npm workspaces would
+give one lockfile, but the Dockerfile and the CI jobs would need the repository
+root. Install both with `just install`.
+
 ## Testing
 
 The project includes comprehensive test coverage with 287+ tests across unit, integration, contract, and E2E categories.
@@ -102,7 +111,7 @@ npm run test:all
 - **Unit Tests**: Authentication, socket handling, message routing
 - **Integration Tests**: Real socket.io communication between components
 - **Contract Tests**: Message format validation and API contracts
-- **E2E Tests**: Complete HTTP → Socket → Response flow
+- **E2E Tests**: Complete HTTP → Socket → Response flow, against a mock FoundryVTT. CI never runs a real one; check live behaviour by hand on the harness
 - **Security Tests**: Timing attack prevention, authentication validation
 
 Current coverage exceeds 80% for critical files (auth, socket-client, core routes).
