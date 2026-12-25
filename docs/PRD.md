@@ -970,7 +970,7 @@ server.listen(3000);                // Cannot bind to network ports
 
 #### 8.3.1 Unit Testing Requirements
 - **Coverage Target**: >80% code coverage
-- **Test Categories**: 
+- **Test Categories**:
   - Authentication system tests
   - API endpoint functionality tests
   - WebSocket communication tests
