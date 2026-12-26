@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "jest",
+  "plugins": ["@stryker-mutator/jest-runner"],
+  "jest": { "configFile": "jest.config.js" },
+  "mutate": ["scripts/**/*.js", "!scripts/build.js"],
+  "ignoreStatic": true,
+  "ignorePatterns": ["coverage", "bridge-server/coverage", "bridge-server/reports"],
+  "reporters": ["clear-text", "progress", "html", "json"],
+  "thresholds": { "high": 90, "low": 75, "break": 76 }
+}

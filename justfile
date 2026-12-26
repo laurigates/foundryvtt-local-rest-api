@@ -24,6 +24,14 @@ test-all: test test-bridge
 coverage:
     npm run test:coverage
 
+# Mutation tests of the module (all of scripts/, or e.g. `just mutation --mutate scripts/auth.js`)
+mutation *args:
+    npm run test:mutation -- {{ args }}
+
+# Mutation tests of the bridge server
+mutation-bridge *args:
+    cd bridge-server && npm run test:mutation -- {{ args }}
+
 # Lint module, bridge server and module tests
 lint:
     npx eslint scripts bridge-server tests

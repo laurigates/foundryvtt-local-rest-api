@@ -1,9 +1,10 @@
 /**
- * @jest-environment node
+ * @jest-environment @stryker-mutator/jest-runner/jest-env/node
  *
  * API key handling on the module side (ADR-0008). Runs in Node because jsdom
  * has no `crypto.subtle`; messages are signed with Node's own Ed25519, as the
- * bridge does.
+ * bridge does. The environment is Jest's node one plus the hooks that
+ * `npm run test:mutation` needs.
  */
 
 import { sign, webcrypto } from 'crypto';

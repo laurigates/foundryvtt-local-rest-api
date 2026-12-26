@@ -12,7 +12,7 @@ Module settings and bridge-server environment variables.
 
 ### Bridge Server Environment Variables
 
-Read in `bridge-server/server.js`.
+Read in `bridge-server/lib/bridge-server.js`.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
