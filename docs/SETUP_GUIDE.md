@@ -8,9 +8,9 @@
 3. Click **Save Module Settings**
 
 ### 2. Enable the API
-1. Go to **Game Settings** → **Configure Settings** 
+1. Go to **Game Settings** → **Configure Settings**
 2. Find **"FoundryVTT Local REST API"** section
-3. Check **"Enable REST API"** 
+3. Check **"Enable REST API"**
 4. Click **Save Changes**
 
 ### 3. Verify API Key

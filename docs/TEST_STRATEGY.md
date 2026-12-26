@@ -72,7 +72,7 @@ test('should return filtered actors by type', async () => {
   const response = await request(app)
     .get('/api/actors?type=npc')
     .set('x-api-key', validApiKey);
-    
+
   expect(response.status).toBe(200);
   expect(response.body.data).toBeArray();
   expect(response.body.data[0].type).toBe('npc');
@@ -108,33 +108,33 @@ router.get('/actors', validateQuery, async (req, res) => {
 ```javascript
 describe('ComponentName', () => {
   let component;
-  
+
   beforeEach(() => {
     // Setup
     component = new Component();
   });
-  
+
   afterEach(() => {
     // Cleanup
     jest.clearAllMocks();
   });
-  
+
   describe('methodName', () => {
     test('should handle normal case', () => {
       // Arrange
       const input = 'test';
-      
+
       // Act
       const result = component.method(input);
-      
+
       // Assert
       expect(result).toBe('expected');
     });
-    
+
     test('should handle edge case', () => {
       // Test edge cases
     });
-    
+
     test('should handle error case', () => {
       // Test error scenarios
     });
@@ -146,15 +146,15 @@ describe('ComponentName', () => {
 ```javascript
 describe('API Endpoint', () => {
   let server;
-  
+
   beforeAll(async () => {
     server = await createTestServer();
   });
-  
+
   afterAll(async () => {
     await server.close();
   });
-  
+
   test('should integrate with socket client', async () => {
     // Test actual integration
   });
@@ -168,7 +168,7 @@ describe('Message Contract', () => {
     const message = createRequestMessage();
     expect(message).toMatchSchema(requestSchema);
   });
-  
+
   test('response format should match specification', () => {
     const response = createResponseMessage();
     expect(response).toMatchSchema(responseSchema);

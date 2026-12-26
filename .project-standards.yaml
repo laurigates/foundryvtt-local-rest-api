@@ -13,3 +13,7 @@ components:
   readme: "2026.11"
   readme_has_logo: true
   readme_docs_pages: ["overview", "usage", "configuration", "development"]
+
+deviations:
+  - component: linting
+    reason: "ESLint lints and Biome only formats, on purpose; the Biome linter is off in biome.json."

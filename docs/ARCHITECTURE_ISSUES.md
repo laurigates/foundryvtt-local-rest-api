@@ -76,11 +76,11 @@ const app = express();
 const socket = io('http://localhost:30000');
 
 app.get('/api/actors', (req, res) => {
-  socket.emit('module.foundryvtt-local-rest-api', { 
+  socket.emit('module.foundryvtt-local-rest-api', {
     type: 'getActors',
     auth: req.headers['x-api-key']
   });
-  
+
   socket.once('module.foundryvtt-local-rest-api.response', (data) => {
     res.json(data);
   });
