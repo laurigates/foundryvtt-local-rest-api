@@ -1,9 +1,10 @@
 # Production deployment
 
 How to run the module and the bridge next to a production Foundry server.
-This guide prepares the deployment; nothing in it has been run against a
-production server yet, and the v14 code paths are still waiting on their first
-live run (ADR-0002).
+The module and bridge have run against a production Foundry 14.369 server since
+2026-11-26, first as 2.1.2 and as 3.0.0 since 2026-12-23. What is still open
+for that server is tracked in
+[#45](https://github.com/laurigates/foundryvtt-local-rest-api/issues/45).
 
 What you deploy:
 
@@ -17,9 +18,8 @@ and [ADR-0004](adrs/0004-one-socket-event-one-answering-gm.md).
 
 ## Before you start
 
-- A tagged release must exist. Releases come from release-please, which needs
-  laurigates/gitops#442 merged and applied (it pushes the App credentials) and
-  the module code from #3 and #4 on `main`.
+- Pick a [release](https://github.com/laurigates/foundryvtt-local-rest-api/releases),
+  3.0.0 or later, and use it for both the module and the bridge.
 - Foundry 13 or 14. Releases up to 2.1.0 declare `compatibility.verified` 13,
   so Foundry 14 loads them with a "not verified" warning; later releases
   declare 14.369, the build the module has run on.
@@ -56,11 +56,11 @@ In the world, as a Gamemaster:
 only for logged-in users, so the bridge must log in as a world user; the
 foundryvtt.com account is not a world user and does not work.
 
-The role the bridge user needs has not been settled by a live run. From the
-code: requests are answered by a Gamemaster's browser and run with that GM's
-permissions, so the bridge user does not need the Gamemaster role for the
-relay. It needs it only if you want a browser logged in as the bridge user to
-be the answering client (ADR-0004).
+The **Player** role is enough: requests are answered by a Gamemaster's browser
+and run with that GM's permissions. A live run of 3.0.0 on Foundry 14.369
+worked with the bridge user as a plain Player. It needs the Gamemaster role
+only if you want a browser logged in as the bridge user to be the answering
+client (ADR-0004).
 
 Its 16-character document id (`game.users.getName("rest-bridge").id` in the
 browser console) can go in `FOUNDRY_USER_ID` to skip the name lookup at login.
@@ -75,7 +75,12 @@ time out after `REQUEST_TIMEOUT` milliseconds: 5000 unless set
 
 For an always-on API this means a browser session that stays open, for
 example on the machine that runs Foundry or the MCP. A browser logged in as
-the bridge's own user also counts if that user is a Gamemaster.
+the bridge's own user also counts if that user is a Gamemaster. Where that
+browser runs for the production server is not decided yet (#45).
+
+A Foundry restart ends the GM's session too. The open tab goes to `/join` and
+stays there, so data routes time out until someone logs in again, even though
+the bridge logs in again by itself.
 
 ## 5. Run the bridge next to Foundry
 
@@ -87,7 +92,7 @@ named `foundry` that listens on 30000:
 ```yaml
 services:
   rest-bridge:
-    # Same release as the module. Published for releases after 2.3.5
+    # Same release as the module. Published from 3.0.0 on
     # (linux/amd64 and linux/arm64).
     image: ghcr.io/laurigates/foundryvtt-local-rest-api-bridge:X.Y.Z
     restart: unless-stopped
@@ -110,7 +115,9 @@ services:
 
 Put `REST_BRIDGE_PASSWORD` and `REST_BRIDGE_API_KEY` in an env file or secret
 store that is not committed. The image has a health check on
-`GET /api/status`.
+`GET /api/status`. After changing a value, recreate the container
+(`docker compose up -d rest-bridge`, or redeploy the app on TrueNAS):
+`docker restart` keeps the old environment.
 
 ### Reverse proxy
 
@@ -129,7 +136,10 @@ the MCP) runs on another machine, and then:
   The bridge sends `Origin` set to the origin of `FOUNDRY_URL`. Use a URL whose
   host and port are what Foundry sees in the `Host` header: the internal
   `http://foundry:30000`, or the public `https://` URL if you route the bridge
-  through the proxy.
+  through the proxy. Do not mix them. On the production server, which has a
+  public `hostname` and `proxySSL` set in `options.json`, a `POST /join` to the
+  internal address with the public URL as `Origin` gets HTTP 400, and the same
+  request with the internal origin gets through.
 - The bridge logs in with the v14 `/join` contract (`action: "join"`, user id,
   password) and must log in as a **world user** of the running world.
 - If the bridge cannot log in at startup it exits with the reason, so give it
@@ -164,18 +174,11 @@ client (derived dnd5e values, compendium search, logs).
 | `FOUNDRY_API_KEY` | The module's API key, same as the bridge's `API_KEY` |
 | `FOUNDRY_REST_URL` | The bridge's base URL, e.g. `http://127.0.0.1:3030` |
 
-`FOUNDRY_REST_URL` comes from
-[foundryvtt-mcp#330](https://github.com/laurigates/foundryvtt-mcp/pull/330)
-(its ADR-0011), which is not merged or released yet. With the API key, the
-REST URL and Socket.IO credentials set, that change runs in dual mode; with the
-key and credentials but no `FOUNDRY_REST_URL`, it stays in the deprecated
+Dual mode needs foundryvtt-mcp 1.7.0 or later, which added `FOUNDRY_REST_URL`
+([foundryvtt-mcp#330](https://github.com/laurigates/foundryvtt-mcp/pull/330),
+its ADR-0011). 1.8.0 was tested against 3.0.0 of this API. With the API key and
+credentials set but no `FOUNDRY_REST_URL`, the MCP stays in the deprecated
 REST-only mode and treats `FOUNDRY_URL` as the bridge.
-
-Today's released MCP has one base URL: with `FOUNDRY_API_KEY` set, it sends
-its REST-capable calls to `FOUNDRY_URL` (its `client.ts` picks the transport
-per call from `apiKey`), so it cannot reach Foundry and the bridge at
-different addresses until #330 ships. #330 also maps this API's response
-shape (foundryvtt-mcp#310, ADR-0003).
 
 ## Security caveats
 
@@ -195,9 +198,19 @@ From #5; read them before exposing the bridge anywhere:
 
 ## Updating
 
-- **Module:** Foundry's **Update** button reads the manifest URL and installs
-  the latest release.
-- **Bridge:** change the image tag, then
-  `docker compose pull rest-bridge && docker compose up -d rest-bridge`.
-  Keep the bridge and module on the same release. 3.0 and 2.x do not work
-  together: update both at once.
+Keep the bridge and module on the same release. 3.x and 2.x refuse each other
+with HTTP 401, so update both at once:
+
+1. Check that nobody is playing. `GET /api/status` on Foundry reports `users`,
+   and the bridge's own login counts as one.
+2. Back up Foundry's data directory and note the current bridge image tag.
+3. **Module:** Foundry's **Update** button reads the manifest URL and installs
+   the latest release. Or stop Foundry, replace
+   `Data/modules/foundryvtt-local-rest-api` with the contents of the release
+   zip, owned by the user Foundry runs as, and start it again.
+4. **Bridge:** change the image tag, then
+   `docker compose pull rest-bridge && docker compose up -d rest-bridge`.
+5. Log a GM browser in again and repeat the checks in [section 6](#6-check-it).
+
+Coming from 2.x, regenerate the API key afterwards; see
+[Security caveats](#security-caveats).
