@@ -15,8 +15,7 @@ describe('Socket.io Communication Integration Tests', () => {
   let socketServer;
   let socketClient;
   let testApiKey;
-  const testPort = 3032; // Different port for integration tests
-  const serverUrl = `http://localhost:${testPort}`;
+  let serverUrl;
 
   // Mock FoundryVTT module message handlers
   const mockFoundryHandlers = {
@@ -181,12 +180,13 @@ describe('Socket.io Communication Integration Tests', () => {
       });
     });
 
-    // Start server
+    // Start server on a free port, so parallel test runs do not collide
     await new Promise((resolve) => {
-      httpServer.listen(testPort, resolve);
+      httpServer.listen(0, resolve);
     });
+    serverUrl = `http://localhost:${httpServer.address().port}`;
 
-    console.log(`[Test Setup] Mock FoundryVTT server running on port ${testPort}`);
+    console.log(`[Test Setup] Mock FoundryVTT server running at ${serverUrl}`);
   });
 
   beforeEach(async () => {

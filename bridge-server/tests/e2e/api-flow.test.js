@@ -16,13 +16,10 @@
 // Jest globals are automatically available in test environment
 // import { jest, describe, beforeAll, afterAll, beforeEach, afterEach, it, expect } from '@jest/globals';
 import request from 'supertest';
-import express from 'express';
 import { Server as SocketServer } from 'socket.io';
 import { createServer as createHttpServer } from 'http';
-import cors from 'cors';
-import helmet from 'helmet';
-import { FoundrySocketClient } from '../../lib/socket-client.js';
-import { AuthManager } from '../../lib/auth.js';
+import { jest } from '@jest/globals';
+import { BridgeServer } from '../../lib/bridge-server.js';
 import { relayResponse, serveWorld } from '../helpers/foundry-users.js';
 import { openSigned } from '../helpers/signed-request.js';
 
@@ -33,8 +30,9 @@ describe('E2E API Flow Tests', () => {
   let bridgeServer;
   let mockFoundryServer;
   let testApiKey = 'test_api_key_12345';
-  let testPort = 3035; // Different from default to avoid conflicts
-  let mockFoundryPort = 30003;
+  // Free ports picked by the OS, so parallel test runs do not collide
+  let testPort;
+  let mockFoundryPort;
 
   // Mock FoundryVTT responses for different endpoints
   const mockResponses = {
@@ -238,8 +236,8 @@ describe('E2E API Flow Tests', () => {
    * Simulates the FoundryVTT module's socket.io server
    */
   class MockFoundryServer {
-    constructor(port = 30001) {
-      this.port = port;
+    constructor() {
+      this.port = null;
       this.httpServer = null;
       this.io = null;
       this.connectedSockets = new Map();
@@ -259,10 +257,11 @@ describe('E2E API Flow Tests', () => {
       this.setupEventHandlers();
 
       return new Promise((resolve, reject) => {
-        this.httpServer.listen(this.port, (error) => {
+        this.httpServer.listen(0, (error) => {
           if (error) {
             reject(error);
           } else {
+            this.port = this.httpServer.address().port;
             console.log(`[MockFoundryServer] Started on port ${this.port}`);
             resolve();
           }
@@ -383,12 +382,13 @@ describe('E2E API Flow Tests', () => {
 
   beforeAll(async () => {
     // Start mock FoundryVTT server
-    mockFoundryServer = new MockFoundryServer(mockFoundryPort);
+    mockFoundryServer = new MockFoundryServer();
     await mockFoundryServer.start();
+    mockFoundryPort = mockFoundryServer.port;
 
     // Create bridge server instance with test configuration
     process.env.API_KEY = testApiKey;
-    process.env.API_PORT = testPort.toString();
+    process.env.API_PORT = '0'; // any free port
     process.env.FOUNDRY_URL = `http://localhost:${mockFoundryPort}`;
     process.env.REQUEST_TIMEOUT = '2000';
     process.env.LOG_LEVEL = 'error'; // Suppress logs during testing
@@ -396,23 +396,25 @@ describe('E2E API Flow Tests', () => {
     // Start bridge server
     bridgeServer = new BridgeServer();
     await bridgeServer.start();
+    testPort = bridgeServer.port;
 
     // Wait for connections to stabilize
     await new Promise((resolve) => setTimeout(resolve, 500));
   }, 30000);
 
   afterAll(async () => {
-    // Cleanup
-    if (bridgeServer) {
-      await bridgeServer.shutdown(0);
-    }
+    // shutdown() ends the process, which would end the test run
+    const exit = jest.spyOn(process, 'exit').mockImplementation(() => {});
+    await bridgeServer.shutdown(0);
+    expect(exit).toHaveBeenCalledWith(0);
+    expect(bridgeServer.server.listening).toBe(false);
+    exit.mockRestore();
     if (mockFoundryServer) {
       await mockFoundryServer.stop();
     }
 
     // Clear environment variables
     delete process.env.API_KEY;
-    delete process.env.API_PORT;
     delete process.env.FOUNDRY_URL;
     delete process.env.REQUEST_TIMEOUT;
     delete process.env.LOG_LEVEL;
@@ -721,8 +723,34 @@ describe('E2E API Flow Tests', () => {
         .set('Content-Type', 'application/json')
         .expect(400);
 
-      // Express will handle this as a bad request
-      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ success: false, error: 'Bad Request' });
+      expect(response.body.message).toContain('JSON');
+    });
+
+    it('should refuse a body over 10 MB', async () => {
+      const response = await request(`http://localhost:${testPort}`)
+        .post('/api/dice/roll')
+        .set('x-api-key', testApiKey)
+        .send({ formula: 'x'.repeat(10 * 1024 * 1024) })
+        .expect(413);
+
+      expect(response.body).toMatchObject({ success: false, error: 'Payload Too Large' });
+    });
+
+    it('should hide the details of an unexpected error', async () => {
+      const authenticate = jest
+        .spyOn(bridgeServer.authManager, 'authenticate')
+        .mockImplementation(() => {
+          throw new Error('secret detail');
+        });
+      const response = await request(`http://localhost:${testPort}`).get('/api/actors').expect(500);
+      authenticate.mockRestore();
+
+      expect(response.body).toEqual({
+        success: false,
+        error: 'Internal Server Error',
+        message: 'An unexpected error occurred'
+      });
     });
   });
 
@@ -774,6 +802,19 @@ describe('E2E API Flow Tests', () => {
       expect(responses[2].status).toBe(401); // No auth
       expect(responses[3].status).toBe(200); // Valid Bearer auth
     });
+  });
+
+  describe('Compendium and diagnostics routes', () => {
+    it.each(['/api/compendium/search?query=orc', '/api/diagnostics/health'])(
+      'are mounted behind the API key: %s',
+      async (path) => {
+        const base = `http://localhost:${testPort}`;
+        await request(base).get(path).expect(401);
+        const response = await request(base).get(path).set('x-api-key', testApiKey);
+        expect(response.body.message ?? '').not.toContain('not found');
+        expect(response.status).not.toBe(401);
+      }
+    );
   });
 
   describe('Request/Response Format Validation', () => {
@@ -842,7 +883,8 @@ describe('E2E API Flow Tests', () => {
           dice: '/api/dice/roll',
           scenes: '/api/scenes',
           world: '/api/world',
-          diagnostics: '/api/diagnostics'
+          diagnostics: '/api/diagnostics',
+          compendium: '/api/compendium/search'
         }
       });
 
@@ -850,165 +892,3 @@ describe('E2E API Flow Tests', () => {
     });
   });
 });
-
-/**
- * Create a minimal BridgeServer class for testing
- * This is a simplified version that doesn't require the full server.js complexity
- */
-class BridgeServer {
-  constructor() {
-    this.app = express();
-    this.port = parseInt(process.env.API_PORT) || 3031;
-    this.foundryUrl = process.env.FOUNDRY_URL || 'http://localhost:30001';
-    this.apiKey = process.env.API_KEY;
-    this.requestTimeout = parseInt(process.env.REQUEST_TIMEOUT) || 5000;
-    this.socketClient = null;
-    this.authManager = null;
-    this.server = null;
-  }
-
-  async start() {
-    // Create socket client
-    this.socketClient = new FoundrySocketClient({
-      foundryUrl: this.foundryUrl,
-      requestTimeout: this.requestTimeout,
-      namespace: 'module.foundryvtt-local-rest-api'
-    });
-
-    // Create auth manager
-    this.authManager = new AuthManager(this.apiKey);
-
-    // Setup Express
-    this.setupMiddleware();
-    await this.setupRoutes();
-
-    // Connect to mock FoundryVTT
-    await this.socketClient.connect();
-
-    // Start HTTP server
-    return new Promise((resolve, reject) => {
-      this.server = this.app.listen(this.port, (error) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      });
-    });
-  }
-
-  setupMiddleware() {
-    this.app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-    this.app.use(
-      cors({
-        origin: '*',
-        credentials: true,
-        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key']
-      })
-    );
-    this.app.use(express.json({ limit: '10mb' }));
-    this.app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-    // Same wiring as server.js: under the /api mount req.path is '/status',
-    // which AuthManager.authenticate's own '/api/status' check never sees.
-    this.app.use('/api', (req, res, next) => {
-      if (req.path === '/status') {
-        return next();
-      }
-      this.authManager.authenticate(req, res, next);
-    });
-  }
-
-  async setupRoutes() {
-    // Import route modules dynamically to avoid circular dependencies
-    const { createActorsRouter } = await import('../../routes/actors.js');
-    const { createItemsRouter } = await import('../../routes/items.js');
-    const { createDiceRouter } = await import('../../routes/dice.js');
-    const { createScenesRouter } = await import('../../routes/scenes.js');
-    const { createWorldRouter } = await import('../../routes/world.js');
-    const { createDiagnosticsRouter } = await import('../../routes/diagnostics.js');
-
-    // Status endpoint (no auth)
-    this.app.get('/api/status', (req, res) => {
-      res.json({
-        success: true,
-        status: 'ok',
-        server: 'foundry-rest-bridge-server',
-        version: '1.0.0',
-        foundry: {
-          url: this.foundryUrl,
-          connected: this.socketClient?.getConnectionStatus?.()?.connected || false,
-          socketId: this.socketClient?.getConnectionStatus?.()?.socketId
-        },
-        bridge: {
-          port: this.port,
-          uptime: process.uptime(),
-          pendingRequests: this.socketClient?.getConnectionStatus?.()?.pendingRequests || 0
-        },
-        timestamp: new Date().toISOString()
-      });
-    });
-
-    // API routes
-    this.app.use('/api/actors', createActorsRouter(this.socketClient));
-    this.app.use('/api/items', createItemsRouter(this.socketClient));
-    this.app.use('/api/dice', createDiceRouter(this.socketClient));
-    this.app.use('/api/scenes', createScenesRouter(this.socketClient));
-    this.app.use('/api/world', createWorldRouter(this.socketClient));
-    this.app.use('/api/diagnostics', createDiagnosticsRouter(this.socketClient));
-
-    // Root endpoint
-    this.app.get('/', (req, res) => {
-      res.json({
-        name: 'FoundryVTT REST API Bridge Server',
-        version: '1.0.0',
-        description: 'Node.js bridge server for FoundryVTT Local REST API module',
-        endpoints: {
-          status: '/api/status',
-          actors: '/api/actors',
-          items: '/api/items',
-          dice: '/api/dice/roll',
-          scenes: '/api/scenes',
-          world: '/api/world',
-          diagnostics: '/api/diagnostics'
-        },
-        documentation:
-          'https://github.com/laurigates/foundryvtt-local-rest-api/tree/main/bridge-server'
-      });
-    });
-
-    // 404 handler
-    this.app.use('*', (req, res) => {
-      res.status(404).json({
-        success: false,
-        error: 'Not Found',
-        message: `Endpoint ${req.method} ${req.originalUrl} not found`,
-        availableEndpoints: [
-          'GET /api/status',
-          'GET /api/actors',
-          'GET /api/actors/:id',
-          'GET /api/items',
-          'GET /api/items/:id',
-          'POST /api/dice/roll',
-          'GET /api/scenes',
-          'GET /api/scenes/:id',
-          'GET /api/scenes/current',
-          'GET /api/world',
-          'GET /api/diagnostics/logs',
-          'GET /api/diagnostics/search',
-          'GET /api/diagnostics/health',
-          'GET /api/diagnostics/errors'
-        ]
-      });
-    });
-  }
-
-  async shutdown(exitCode = 0) {
-    if (this.server) {
-      await new Promise((resolve) => this.server.close(resolve));
-    }
-    if (this.socketClient) {
-      this.socketClient.disconnect();
-    }
-  }
-}

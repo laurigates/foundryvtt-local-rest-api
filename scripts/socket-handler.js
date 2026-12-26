@@ -356,7 +356,7 @@ export class SocketMessageHandler {
     const responseData = mockRes.getData();
 
     // Search results are summaries; keep those whose document the user may
-    // read. GMs see everything, as in PermissionValidator.filterByPermission.
+    // read. GMs see everything.
     if (
       action === 'search' &&
       READ_CHECKED.includes(category) &&

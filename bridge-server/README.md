@@ -330,7 +330,7 @@ LOG_LEVEL=debug npm start
 
 ```
 bridge-server/
-├── server.js              # Main Express server
+├── server.js              # Entry point (server: lib/bridge-server.js)
 ├── lib/
 │   ├── socket-client.js    # Socket.io client management
 │   └── auth.js             # Authentication middleware
@@ -349,7 +349,7 @@ bridge-server/
 ### Adding New Endpoints
 
 1. Create route handler in `routes/` directory
-2. Import and register in `server.js`
+2. Import and register in `lib/bridge-server.js`
 3. Update documentation and examples
 
 ### Testing

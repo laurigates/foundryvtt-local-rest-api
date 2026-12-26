@@ -20,7 +20,7 @@ foundryvtt-local-rest-api/
 │       ├── world.js            # World information
 │       └── diagnostics.js      # System diagnostics
 ├── bridge-server/              # Node.js REST API server
-│   ├── server.js               # Express HTTP server
+│   ├── server.js               # Entry point (server: lib/bridge-server.js)
 │   ├── lib/
 │   │   ├── socket-client.js    # Socket.io client
 │   │   └── auth.js             # Request authentication
@@ -52,6 +52,15 @@ foundryvtt-local-rest-api/
 - Modular route handlers for easy expansion
 - Consistent response format across all endpoints
 - Standard HTTP server allows integration with any REST client
+
+### Two npm Lockfiles
+
+The module and the bridge server each have their own `package.json` and
+`package-lock.json`, on purpose (#38). The bridge image builds from
+`bridge-server/` alone, and advisories in the bridge's runtime dependencies stay
+separate from the module's, which are development only. npm workspaces would
+give one lockfile, but the Dockerfile and the CI jobs would need the repository
+root. Install both with `just install`.
 
 ## Testing
 
@@ -102,12 +111,25 @@ npm run test:all
 - **Unit Tests**: Authentication, socket handling, message routing
 - **Integration Tests**: Real socket.io communication between components
 - **Contract Tests**: Message format validation and API contracts
-- **E2E Tests**: Complete HTTP → Socket → Response flow
+- **E2E Tests**: Complete HTTP → Socket → Response flow, against a mock FoundryVTT. CI never runs a real one; check live behaviour by hand on the harness
 - **Security Tests**: Timing attack prevention, authentication validation
 
-Current coverage exceeds 80% for critical files (auth, socket-client, core routes).
+`npm run test:coverage` fails below the floors in each `jest.config.js`.
 
-See [TEST_COVERAGE_REPORT.md](../TEST_COVERAGE_REPORT.md) for detailed coverage metrics.
+### Mutation Tests
+
+Coverage counts lines that ran, not lines that were checked.
+[Stryker](https://stryker-mutator.io) changes the code in small ways and reports
+each change no test noticed:
+
+```bash
+npm run test:mutation                                   # module, from the root
+npm run test:mutation -- --mutate scripts/auth.js       # one file
+cd bridge-server && npm run test:mutation               # bridge
+```
+
+The report is `reports/mutation/mutation.html`. CI runs both weekly
+(`mutation.yml`) and fails below the `break` score in each `stryker.config.json`.
 
 ## Support
 

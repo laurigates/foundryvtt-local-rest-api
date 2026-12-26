@@ -229,14 +229,14 @@ These areas require 100% coverage:
 - Triggered on push and pull requests
 - Matrix testing across Node.js versions (16, 18, 20)
 - Parallel execution of module and bridge tests
-- E2E tests with containerized FoundryVTT
+- No job runs a real FoundryVTT: the bridge's `tests/e2e` suite uses a mock one, and live checks are run by hand on the harness
 - Coverage reports uploaded to Codecov
 
 ### Test Stages
 1. **Unit Tests**: Fast, isolated component tests
 2. **Integration Tests**: Component interaction tests
 3. **Contract Tests**: Interface validation
-4. **E2E Tests**: Full system validation
+4. **E2E Tests**: HTTP → bridge → mock FoundryVTT
 5. **Security Scan**: Dependency vulnerability checks
 
 ## Best Practices

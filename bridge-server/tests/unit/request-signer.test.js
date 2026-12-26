@@ -15,6 +15,7 @@ describe('request signer (ADR-0008)', () => {
     const request = { type: 'dice.roll', requestId: 'r1', params: {}, body: { formula: '1d20' } };
     const message = signRequest(signingKey(API_KEY), request, 'aaaaBridgeUser01');
 
+    expect(Object.keys(message).sort()).toEqual(['requestId', 'signature', 'signed', 'type']);
     expect(message).toMatchObject({ type: 'dice.roll', requestId: 'r1' });
     expect(openSigned(message, API_KEY)).toEqual({ ...request, senderId: 'aaaaBridgeUser01' });
     expect(openSigned(message, 'another-key')).toBeNull();

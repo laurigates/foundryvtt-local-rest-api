@@ -13,3 +13,6 @@ jest.config.js
 run-e2e-test.js
 test-connection.js
 *.md
+stryker.config.json
+.stryker-tmp
+reports

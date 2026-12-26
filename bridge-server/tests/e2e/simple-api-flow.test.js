@@ -13,13 +13,14 @@ import { relayResponse, serveWorld } from '../helpers/foundry-users.js';
 import { openSigned } from '../helpers/signed-request.js';
 
 const testApiKey = 'test_api_key_12345';
-const testPort = 3034;
-const mockFoundryPort = 30002;
+// Free ports picked by the OS, so parallel test runs do not collide
+let testPort;
+let mockFoundryPort;
 
 // Mock FoundryVTT Server
 class MockFoundryServer {
-  constructor(port) {
-    this.port = port;
+  constructor() {
+    this.port = null;
     this.httpServer = createHttpServer();
     this.io = new SocketServer(this.httpServer, {
       path: '/socket.io',
@@ -69,9 +70,10 @@ class MockFoundryServer {
     });
 
     return new Promise((resolve, reject) => {
-      this.httpServer.listen(this.port, (err) => {
+      this.httpServer.listen(0, (err) => {
         if (err) reject(err);
         else {
+          this.port = this.httpServer.address().port;
           console.log(`Mock FoundryVTT started on port ${this.port}`);
           resolve();
         }
@@ -91,7 +93,7 @@ class MockFoundryServer {
 class SimpleBridgeServer {
   constructor() {
     this.app = express();
-    this.port = testPort;
+    this.port = null;
     this.server = null;
     this.socketClient = null;
     this.authManager = new AuthManager(testApiKey);
@@ -143,9 +145,10 @@ class SimpleBridgeServer {
 
     // Start HTTP server
     return new Promise((resolve, reject) => {
-      this.server = this.app.listen(this.port, (err) => {
+      this.server = this.app.listen(0, (err) => {
         if (err) reject(err);
         else {
+          this.port = this.server.address().port;
           console.log(`Bridge server started on port ${this.port}`);
           resolve();
         }
@@ -173,12 +176,14 @@ describe('Simplified E2E API Flow Tests', () => {
     console.log('Starting test servers...');
 
     // Start mock FoundryVTT
-    mockFoundryServer = new MockFoundryServer(mockFoundryPort);
+    mockFoundryServer = new MockFoundryServer();
     await mockFoundryServer.start();
+    mockFoundryPort = mockFoundryServer.port;
 
     // Start bridge server
     bridgeServer = new SimpleBridgeServer();
     await bridgeServer.start();
+    testPort = bridgeServer.port;
 
     // Wait for connections to stabilize
     await new Promise((resolve) => setTimeout(resolve, 1000));

@@ -202,27 +202,6 @@ export class PermissionValidator {
   }
 
   /**
-   * Filter collection based on user permissions
-   * @param {Object} user - The user
-   * @param {Array|Map} collection - Collection of documents
-   * @param {string} operation - The operation (usually 'read')
-   * @returns {Array} Filtered collection
-   */
-  filterByPermission(user, collection, operation = 'read') {
-    const items = Array.from(collection.values ? collection.values() : collection);
-
-    // GMs see everything
-    if (user.isGM) {
-      return items;
-    }
-
-    return items.filter((item) => {
-      const permission = this.validateDocumentPermission(user, item, operation);
-      return permission.success;
-    });
-  }
-
-  /**
    * Sanitize document data based on user permissions
    * @param {Object} user - The user
    * @param {Object} document - The document
@@ -304,38 +283,6 @@ export class PermissionValidator {
   }
 
   /**
-   * Validate that user can perform bulk operations
-   * @param {Object} user - The user
-   * @param {Array} documents - Array of documents
-   * @param {string} operation - The operation
-   * @returns {Object} Validation result with failed items
-   */
-  validateBulkPermission(user, documents, operation) {
-    const results = {
-      success: true,
-      allowed: [],
-      denied: []
-    };
-
-    for (const doc of documents) {
-      const permission = this.validateDocumentPermission(user, doc, operation);
-      if (permission.success) {
-        results.allowed.push(doc.id);
-      } else {
-        results.denied.push({ id: doc.id, reason: permission.message });
-        results.success = false;
-      }
-    }
-
-    if (!results.success) {
-      results.error = 'Forbidden';
-      results.message = `Permission denied for ${results.denied.length} items`;
-    }
-
-    return results;
-  }
-
-  /**
    * Get human-readable role name
    * @param {number} role - Role level
    * @returns {string} Role name
@@ -375,63 +322,5 @@ export class PermissionValidator {
       return curr[prop];
     }, obj);
     target[last] = value;
-  }
-
-  /**
-   * Check if operation would modify permissions
-   * @param {Object} updates - Proposed updates
-   * @returns {boolean} Whether updates would modify permissions
-   */
-  wouldModifyPermissions(updates) {
-    const sensitiveFields = ['ownership', 'permission', 'permissions', 'role', 'isGM'];
-
-    for (const field of sensitiveFields) {
-      if (field in updates) {
-        return true;
-      }
-    }
-
-    // Check for nested permission modifications
-    if (updates.system?.permissions || updates.data?.permission) {
-      return true;
-    }
-
-    return false;
-  }
-
-  /**
-   * Validate permission modification attempt
-   * @param {Object} user - User attempting modification
-   * @param {Object} document - Document being modified
-   * @param {Object} updates - Proposed updates
-   * @returns {Object} Validation result
-   */
-  validatePermissionModification(user, document, updates) {
-    // Only owners and GMs can modify permissions
-    if (
-      !user.isGM &&
-      this.getDocumentPermissionLevel(user, document) < this.DOCUMENT_PERMISSIONS.OWNER
-    ) {
-      return {
-        success: false,
-        error: 'Forbidden',
-        message: 'Only document owners and GMs can modify permissions'
-      };
-    }
-
-    // Prevent privilege escalation
-    if (!user.isGM && updates.ownership) {
-      for (const level of Object.values(updates.ownership)) {
-        if (level > this.DOCUMENT_PERMISSIONS.OWNER) {
-          return {
-            success: false,
-            error: 'Forbidden',
-            message: 'Cannot grant permissions higher than Owner level'
-          };
-        }
-      }
-    }
-
-    return { success: true };
   }
 }
