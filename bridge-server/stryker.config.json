@@ -10,5 +10,6 @@
   "mutate": ["lib/**/*.js", "routes/**/*.js"],
   "ignoreStatic": true,
   "ignorePatterns": ["coverage"],
-  "reporters": ["clear-text", "progress", "html", "json"]
+  "reporters": ["clear-text", "progress", "html", "json"],
+  "thresholds": { "high": 90, "low": 60, "break": 55 }
 }
