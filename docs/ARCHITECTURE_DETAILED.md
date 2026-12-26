@@ -231,7 +231,7 @@ class SocketMessageHandler {
 
 ### Bridge Server Component
 
-**Location**: `/bridge-server/server.js`  
+**Location**: `/bridge-server/lib/bridge-server.js`  
 **Runtime**: Node.js process  
 **Purpose**: HTTP endpoint creation and request forwarding
 

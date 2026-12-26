@@ -7,7 +7,7 @@
     "configFile": "jest.config.js",
     "config": { "testPathIgnorePatterns": ["/node_modules/", "bridge-module-path"] }
   },
-  "mutate": ["server.js", "lib/**/*.js", "routes/**/*.js"],
+  "mutate": ["lib/**/*.js", "routes/**/*.js"],
   "ignoreStatic": true,
   "ignorePatterns": ["coverage"],
   "reporters": ["clear-text", "progress", "html", "json"]

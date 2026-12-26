@@ -71,7 +71,7 @@ The bridge runs no module code. Each request is answered by the designated
 active Gamemaster's browser, so **a GM must be logged in through a browser
 with the world open**, over HTTPS or on `localhost`, for the API to answer. With no GM connected, requests
 time out after `REQUEST_TIMEOUT` milliseconds: 5000 unless set
-(`bridge-server/server.js`); the example below sets 10000.
+(`bridge-server/lib/bridge-server.js`); the example below sets 10000.
 
 For an always-on API this means a browser session that stays open, for
 example on the machine that runs Foundry or the MCP. A browser logged in as

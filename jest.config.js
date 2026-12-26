@@ -19,9 +19,9 @@ export default {
     '!**/node_modules/**',
     '!**/tests/**'
   ],
-  // Floor just below the measured coverage (2026-11-24, `npm run test:coverage`:
-  // statements 54.77, branches 51.78, functions 53.96, lines 54.43) so CI
-  // catches a drop. Raise it when coverage rises.
+  // Floor about two points below the measured coverage (2026-12-25,
+  // `npm run test:coverage`: statements 93.3, branches 94.7, functions 94.5,
+  // lines 93.7), so CI catches a drop. Raise it when coverage rises.
   coverageThreshold: {
     global: {
       branches: 92,

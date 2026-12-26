@@ -20,7 +20,7 @@ foundryvtt-local-rest-api/
 │       ├── world.js            # World information
 │       └── diagnostics.js      # System diagnostics
 ├── bridge-server/              # Node.js REST API server
-│   ├── server.js               # Express HTTP server
+│   ├── server.js               # Entry point (server: lib/bridge-server.js)
 │   ├── lib/
 │   │   ├── socket-client.js    # Socket.io client
 │   │   └── auth.js             # Request authentication

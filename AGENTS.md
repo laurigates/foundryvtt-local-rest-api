@@ -46,7 +46,7 @@ foundryvtt-local-rest-api/
 │       ├── compendium.js    # Compendium search
 │       └── diagnostics.js   # Status & health checks
 ├── bridge-server/           # Node.js Bridge Server (HTTP Context)
-│   ├── server.js            # Express HTTP server
+│   ├── server.js            # Entry point: reads .env, starts the server
 │   ├── lib/
 │   │   ├── socket-client.js # Socket.io client for FoundryVTT communication
 │   │   └── auth.js          # Request authentication
@@ -275,7 +275,7 @@ actors = response.json()
 - `lang/en.json` - UI localization strings
 
 **Bridge Server:**
-- `bridge-server/server.js` - Express HTTP server entry point
+- `bridge-server/server.js` - Entry point; the Express server is `bridge-server/lib/bridge-server.js`
 - `bridge-server/lib/socket-client.js` - Socket.io client for FoundryVTT communication
 - `bridge-server/lib/auth.js` - HTTP request authentication
 - `bridge-server/routes/*.js` - HTTP route handlers
