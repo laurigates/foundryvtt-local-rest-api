@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.1](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v3.0.0...v3.0.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **bridge:** answer malformed JSON with 400, and add mutation tests ([#96](https://github.com/laurigates/foundryvtt-local-rest-api/issues/96)) ([4a34477](https://github.com/laurigates/foundryvtt-local-rest-api/commit/4a3447730bc7420334f854ffab43f42466181122))
+
+
+### Documentation
+
+* update the production deployment guide for 3.0.0 ([#95](https://github.com/laurigates/foundryvtt-local-rest-api/issues/95)) ([72642aa](https://github.com/laurigates/foundryvtt-local-rest-api/commit/72642aad8976efad4159ea288bb3df4c897a3762))
+
 ## [3.0.0](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v2.3.5...v3.0.0) (2026-12-22)
 
 
