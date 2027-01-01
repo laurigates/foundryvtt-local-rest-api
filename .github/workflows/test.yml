@@ -13,12 +13,13 @@ permissions:
 # Cancel superseded runs on the same ref (a new push to a PR branch)
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-module:
     name: Test FoundryVTT Module
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     strategy:
       matrix:
@@ -54,6 +55,7 @@ jobs:
   test-bridge:
     name: Test Bridge Server
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     strategy:
       matrix:
@@ -101,6 +103,7 @@ jobs:
   lint:
     name: Lint Code
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout code
@@ -136,6 +139,7 @@ jobs:
   build:
     name: Build Module
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [test-module, test-bridge, lint]
 
     steps:
