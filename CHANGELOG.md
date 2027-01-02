@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.2](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v3.0.1...v3.0.2) (2027-01-02)
+
+
+### Miscellaneous
+
+* **deps:** pin dependencies ([#60](https://github.com/laurigates/foundryvtt-local-rest-api/issues/60)) ([09649b9](https://github.com/laurigates/foundryvtt-local-rest-api/commit/09649b9a680638a7b9bee6fb366470828d62b95f))
+* **deps:** update babel monorepo to ^7.29.17 ([#72](https://github.com/laurigates/foundryvtt-local-rest-api/issues/72)) ([0e85a93](https://github.com/laurigates/foundryvtt-local-rest-api/commit/0e85a9366117d4d0167697be224be9509e2079f5))
+
 ## [3.0.1](https://github.com/laurigates/foundryvtt-local-rest-api/compare/v3.0.0...v3.0.1) (2026-12-26)
 
 
